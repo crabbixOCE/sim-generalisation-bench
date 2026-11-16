@@ -1,0 +1,3 @@
+from worlds.schelling import DESCRIPTION, CONTROLS, OBSERVABLES, TIMES, HIDDEN, TRUTHS, QUESTIONS, run
+
+SNAPSHOTS = True

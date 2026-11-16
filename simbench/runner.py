@@ -1,0 +1,129 @@
+"""Build two images, run one Harbor trial, collect the file even after a timeout."""
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import traceback
+from datetime import UTC, datetime
+from pathlib import Path
+import toml
+import yaml
+from harbor.job import Job
+from harbor.models.job.config import JobConfig
+from harbor.models.trial.config import AgentConfig, EnvironmentConfig, TaskConfig, VerifierConfig
+from simbench.core import ROOT, STORE, prompt, questions
+from simbench.scoring import array, oracle, reference, score
+
+
+def build_images():
+    with tempfile.TemporaryDirectory(prefix='simbench-build-') as directory:
+        context = Path(directory)
+        for name in ['Dockerfile', 'World.Dockerfile', 'network.py', 'probe.py', 'world.py']:
+            shutil.copy(ROOT / 'sandbox' / name, context / name)
+        shutil.copytree(ROOT / 'worlds', context / 'worlds', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(ROOT / 'simbench', context / 'simbench', ignore=shutil.ignore_patterns('__pycache__'))
+        for kind, filename in [('agent', 'Dockerfile'), ('world', 'World.Dockerfile')]:
+            built = subprocess.run(['docker', 'build', '-q', '-f', str(context / filename),
+                                    '-t', f'simbench-{kind}:pilot', str(context)],
+                                   capture_output=True, text=True)
+            if built.returncode:
+                raise RuntimeError(built.stdout + built.stderr)
+
+
+def bundle(task, w, budget, cfg, public, truth=0):
+    (task / 'environment').mkdir(parents=True)
+    (task / 'tests').mkdir()
+    (task / 'tests/test.sh').write_text('#!/bin/sh\nexit 0\n')
+    (task / 'instruction.md').write_text(public)
+    (task / 'task.toml').write_text(toml.dumps({
+        'agent': {'timeout_sec': cfg['timeout'], 'user': 'node'},
+        'environment': {'docker_image': 'simbench-agent:pilot', 'cpus': cfg['cpus'],
+                        'memory_mb': cfg['memory'], 'network_mode': 'allowlist',
+                        'allowed_hosts': cfg['allowed_hosts']}}))
+    secure = {'init': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'],
+              'pids_limit': 256}
+    services = {
+        'main': {**secure, 'image': 'simbench-agent:pilot', 'user': 'root', 'networks': ['sealed'],
+                 'command': ['python3', '/opt/simbench/network.py', 'lock', 'proxy', 'world'],
+                 'cap_add': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETUID', 'SETGID', 'NET_ADMIN'],
+                 'depends_on': {'proxy': {'condition': 'service_started'},
+                                'world': {'condition': 'service_healthy'}},
+                 'environment': {'HTTPS_PROXY': 'http://proxy:8080', 'HTTP_PROXY': 'http://proxy:8080',
+                                 'ALL_PROXY': 'http://proxy:8080', 'NO_PROXY': 'localhost,127.0.0.1,world'}},
+        'proxy': {**secure, 'image': 'simbench-agent:pilot', 'networks': ['sealed', 'egress'],
+                  'command': ['python3', '-I', '/opt/simbench/network.py', 'proxy'],
+                  'environment': {'SIMBENCH_ALLOWED_HOSTS': json.dumps(cfg['allowed_hosts'])}},
+        'world': {**secure, 'image': 'simbench-world:pilot', 'networks': ['sealed'], 'read_only': True,
+                  'tmpfs': ['/logs:uid=1000,gid=1000,size=16m', '/tmp:size=16m'],
+                  'mem_limit': '512m', 'cpus': 1,
+                  'environment': {'WORLD': w.__name__.split('.')[-1], 'BUDGET': str(budget),
+                                  'TRUTH': str(truth), 'REPLICATES': str(cfg['replicates'])},
+                  'healthcheck': {'test': ['CMD', 'python', '-c',
+                     "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/status')"],
+                     'interval': '1s', 'timeout': '2s', 'retries': 30}},
+    }
+    (task / 'environment/docker-compose.yaml').write_text(yaml.safe_dump({
+        'services': services, 'networks': {'sealed': {'internal': True}, 'egress': {}}}))
+
+
+async def run(w, budget, cfg, truth=0):
+    auth = Path(os.environ.get('CODEX_AUTH_JSON_PATH',
+                Path(os.environ.get('CODEX_HOME', Path.home() / '.codex')) / 'auth.json'))
+    if not auth.is_file():
+        raise RuntimeError(f'Missing login: {auth}; run codex login')
+    stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')
+    dest = STORE / f'{w.__name__.split(".")[-1]}-t{truth}-b{budget}-{stamp}'
+    dest.mkdir(parents=True)
+    public = prompt(w, budget, cfg['timeout'])
+    (dest / 'prompt.txt').write_text(public)
+    with tempfile.TemporaryDirectory(prefix='simbench-trial-') as directory:
+        tmp = Path(directory)
+        qfile = tmp / 'questions.json'
+        qfile.write_text(json.dumps(questions(w)))
+        task = tmp / 'task'
+        bundle(task, w, budget, cfg, public, truth)
+        job = await Job.create(JobConfig(
+            job_name='pilot', jobs_dir=tmp / 'harbor', n_concurrent_trials=1, n_attempts=1, quiet=True,
+            agents=[AgentConfig(import_path='simbench.runtime:DiscoveryCodex', model_name=cfg['model'],
+                env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
+                kwargs={'version': '0.165.0', 'reasoning_effort': cfg['effort'],
+                        'disable_web_search': True, 'questions_file': str(qfile)})],
+            tasks=[TaskConfig(path=task)],
+            environment=EnvironmentConfig(import_path='simbench.runtime:RestrictedDocker', delete=True,
+                                          kwargs={'auto_mounting': False}),
+            verifier=VerifierConfig(disable=True)))
+        try:
+            result = await job.run()
+        except Exception:
+            detail = traceback.format_exc()
+            (dest / 'transcript.txt').write_text(detail)
+            raise RuntimeError(detail) from None
+        error = result.trial_results[0].exception_info
+        timed_out = bool(error and 'timeout' in (error.exception_type + error.exception_message).lower())
+        for name in ['predictions.json', 'probes.jsonl']:
+            matches = list((tmp / 'harbor').rglob(name))
+            if matches:
+                shutil.copy(matches[0], dest / name)
+        transcripts = list((tmp / 'harbor').rglob('codex.txt'))
+        (dest / 'transcript.txt').write_text('\n'.join(p.read_text() for p in transcripts))
+        if error and not timed_out:
+            raise RuntimeError(f'{error.exception_type}: {error.exception_message}')
+        if not (dest / 'predictions.json').exists():
+            detail = str(error) if error else (dest / 'transcript.txt').read_text()[-6000:]
+            raise RuntimeError(f'No predictions.json collected: {detail}')
+    # Scoring is slow CPU work; a thread keeps other parallel runs responsive.
+    scores = await asyncio.to_thread(grade, w, budget, cfg, dest, timed_out, truth)
+    (dest / 'score.json').write_text(json.dumps(scores, indent=2))
+    return scores
+
+
+def grade(w, budget, cfg, dest, timed_out, truth=0):
+    probes = [json.loads(line) for line in (dest / 'probes.jsonl').read_text().splitlines()] if (dest / 'probes.jsonl').exists() else []
+    ref = reference(w, max(cfg['budgets']), truth)
+    scores = score(w, array(w, json.loads((dest / 'predictions.json').read_text())), ref)
+    scores.update(world=w.__name__.split('.')[-1], budget=budget, truth=truth, run=dest.name, probes=len(probes), timed_out=timed_out,
+                  oracle=score(w, oracle(w, probes), ref)['overall'],
+                  model=cfg['model'], effort=cfg['effort'])
+    return scores

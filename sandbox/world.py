@@ -1,0 +1,55 @@
+"""Private probe service. Single-threaded requests enforce the count budget."""
+import importlib
+import json
+import os
+import secrets
+from wsgiref.simple_server import make_server
+from pathlib import Path
+import numpy as np
+
+w = importlib.import_module('worlds.' + os.environ['WORLD'])
+budget = int(os.environ['BUDGET'])
+used = 0
+log = Path('/logs/probes.jsonl')
+log.touch()
+
+
+def application(env, respond):
+    global used
+
+    def reply(code, value):
+        respond(code, [('Content-Type', 'application/json')])
+        return [json.dumps(value).encode()]
+
+    if env['REQUEST_METHOD'] == 'GET':
+        return reply('200 OK', {'used': used, 'remaining': budget - used})
+    if used >= budget:
+        return reply('429 Too Many Requests', {'error': 'Probe budget exhausted'})
+    try:
+        controls = json.loads(env['wsgi.input'].read(int(env['CONTENT_LENGTH'])))
+        if set(controls) != set(w.CONTROLS):
+            raise ValueError('Supply every control, and no others')
+        for k, s in w.CONTROLS.items():
+            v = controls[k]
+            if type(v) not in (int, float) or not np.isfinite(v):
+                raise ValueError(f'{k} must be numeric')
+            if s['type'] == 'int' and int(v) != v:
+                raise ValueError(f'{k} must be an integer')
+            if not s['probe'][0] <= v <= s['probe'][1]:
+                raise ValueError(f'{k} outside probe range {s["probe"]}')
+            controls[k] = int(v) if s['type'] == 'int' else float(v)
+    except (ValueError, TypeError, KeyError) as error:
+        return reply('400 Bad Request', {'error': str(error)})
+    used += 1
+    runs = [w.run(controls, w.TRUTHS[int(os.environ.get('TRUTH', '0'))], secrets.randbits(32)) for _ in range(int(os.environ['REPLICATES']))]
+    result = {'controls': controls,
+              'mean': {k: np.mean([r[k] for r in runs], axis=0).tolist() for k in w.OBSERVABLES},
+              'std': {k: np.std([r[k] for r in runs], axis=0).tolist() for k in w.OBSERVABLES}}
+    if getattr(w, 'SNAPSHOTS', False):
+        result['snapshot'] = runs[0].get('_snapshot')
+    with log.open('a') as stream:
+        stream.write(json.dumps(result) + '\n')
+    return reply('200 OK', result)
+
+
+make_server('0.0.0.0', 8081, application).serve_forever()
