@@ -1,5 +1,5 @@
 FROM node:22.21.1-bookworm-slim
-ARG CODEX_VERSION=0.165.0
+ARG CODEX_VERSION=0.169.1
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv ca-certificates procps iproute2 \
     && rm -rf /var/lib/apt/lists/* \

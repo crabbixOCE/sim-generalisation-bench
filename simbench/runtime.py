@@ -1,5 +1,6 @@
 """Minimal Harbor adapters for the fixed isolated Compose topology."""
 from pathlib import Path
+from harbor.agents.installed.claude_code import ClaudeCode, ClaudeCodeOptions
 from harbor.agents.installed.codex import Codex, CodexOptions
 from harbor.environments.docker.docker import DockerEnvironment
 
@@ -33,8 +34,12 @@ class Options(CodexOptions):
     questions_file: str
 
 
-class DiscoveryCodex(Codex):
-    options_model = Options
+class ClaudeOptions(ClaudeCodeOptions):
+    questions_file: str
+
+
+class Discovery:
+    """Hand the agent its questions and collect its predictions, whichever CLI runs it."""
 
     def __init__(self, *args, questions_file, **kwargs):
         self.questions_file = Path(questions_file)
@@ -43,14 +48,6 @@ class DiscoveryCodex(Codex):
     @staticmethod
     def name():
         return 'simbench'
-
-    def _build_effective_config(self, openai_base_url):
-        config = super()._build_effective_config(openai_base_url)
-        config.update({'forced_login_method': 'chatgpt', 'cli_auth_credentials_store': 'file',
-                       'web_search': 'disabled', 'mcp_servers': {}})
-        config.setdefault('features', {})['multi_agent'] = False
-        config['memories'] = {'generate_memories': False, 'use_memories': False}
-        return config
 
     async def run(self, instruction, environment, context):
         await environment.upload_file(self.questions_file, '/app/questions.json')
@@ -62,3 +59,19 @@ class DiscoveryCodex(Codex):
                     '/app/work/predictions.json', self.logs_dir / 'predictions.json')
             except Exception:
                 pass  # Missing files are reported by the host alongside the transcript.
+
+
+class DiscoveryCodex(Discovery, Codex):
+    options_model = Options
+
+    def _build_effective_config(self, openai_base_url):
+        config = super()._build_effective_config(openai_base_url)
+        config.update({'forced_login_method': 'chatgpt', 'cli_auth_credentials_store': 'file',
+                       'web_search': 'disabled', 'mcp_servers': {}})
+        config.setdefault('features', {})['multi_agent'] = False
+        config['memories'] = {'generate_memories': False, 'use_memories': False}
+        return config
+
+
+class DiscoveryClaude(Discovery, ClaudeCode):
+    options_model = ClaudeOptions

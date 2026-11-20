@@ -1,10 +1,10 @@
-model = "openai/gpt-6.1-sol"
+model = "openai/gpt-6-luna"
 effort = "high"
 timeout = 1200
 cpus = 2
 memory = 4096
 allowed_hosts = ["chatgpt.com", "auth.openai.com", "ab.chatgpt.com"]
 replicates = 4
-budgets = [3, 6, 12]
+budgets = [6]
 truths = 1
 parallel = 4

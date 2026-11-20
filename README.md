@@ -51,8 +51,8 @@ one matches the floor. Overall, inside, outside and late skills are reported sep
 For late questions the baseline repeats its last experimental measurement.
 A subset with baseline < 3 × floor or baseline minus floor < .05 has
 undefined skill, printed as `n/a`.
-The generic oracle searches the hidden prior, screens candidates on two probes,
-then refines the survivors on the full bank; it never uses the true setting.
+The generic oracle searches the hidden prior, screens candidates on every supplied probe,
+then refines 64 survivors with 32 replicates on the full bank. For a sampled large prior it also tries nearby settings; it never uses the true setting.
 
 ## Generation filters
 
@@ -105,7 +105,42 @@ those runs as skipped. Results groups unavailable worlds under parts=None.
 `difficulty [WORLD]` reports parts, unmeasured parts, prior bits, probes needed by
 the oracle, disagreement among its 32 fitted settings on outside and late questions,
 curve-fit outside skill, and baseline outside/late errors. `results` also reports
-rank correlations between each measure and saved agent skill, separately by model.
+rank correlations between each measure and saved agent skill, within each model and probe budget, using only worlds with that measure.
 Generated questions use `{"controls": {...}, "times": [...]}`; predictions contain
 one array per visible measurement in exactly that question’s time order. Older
 worlds keep their original question format and have no late score.
+
+The `habitat` family has two to four occupant types on a contact graph and
+one or two shared conditions. Occupants change the conditions that affect their
+colonisation. Two conditions may exchange through a hidden coupling. Run
+`uv run python -m simbench.habitat --dial NAME --level VALUE --count 2 --seed S`.
+Its slow dial is the condition's intrinsic response time divided by 8.
+`slow_effective` additionally records the first time after 8 at which a central
+control trajectory covers 63% of its remaining change to time 72, divided by 8
+(integer ticks, 32 runs; choose the measurement with largest remaining change
+relative to its trajectory range). It describes that finite trajectory, not an
+asymptotic relaxation eigenvalue. The unmeasured sweep keeps two types and two
+conditions fixed and omits 0–3 measurements; other sweeps draw the dimensions.
+Only threshold sweeps require and calibrate a population tipping-point scan.
+
+The `states` family has four to six exclusive states on a sparse contact graph.
+Each hidden grid contains 12 random strongly connected directed move graphs.
+Truth draws use a graph that can lose its initial active seed, so finite
+population effects can be tested; the grid also includes spontaneous exits.
+Every allowed move has a base hazard, optionally multiplied by a bounded
+contact-state driver; the first move may require target-state contact.
+Competing hazards move each person at most once per tick. An independent
+initial draw puts each person in state 1 or state 0. Run `generate-states --dial
+NAME --level VALUE --count N --seed S`. At unmeasured level 0 one state is
+already omitted because shares sum to one; level u omits u additional states.
+That sweep fixes six states. The slow dial is the designated single-exit
+state's base holding time divided by 8. Size is the large-question population
+relative to the largest probe population. Threshold scans use initial share
+.065, inside the probe range [.01,.12], at time 72.
+
+Levels are `slow`: 0.5, 1.5, 4, 10; `threshold`: -0.15, 0.15, 0.5, 1;
+`unmeasured`: 0, 1, 2, 3; states additionally has `size`: 1, 4, 30, 300.
+Non-threshold sweeps do not prescribe a tipping point. Empty cells mean the
+bounded search found no world passing every filter. Measurement variation uses
+five times RMS single-run standard deviation divided by sqrt(configured probe
+replicates), at the final requested time and across all questions and times.

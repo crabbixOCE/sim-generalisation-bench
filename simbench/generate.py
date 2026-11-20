@@ -41,10 +41,10 @@ def failures(w, truth, ref, zero=None, fitted=None, curve=None, stop_early=False
                for i, q in enumerate(w.QUESTIONS)]
     for j, key in enumerate(w.OBSERVABLES):
         stds = [item[key] for item in spreads]
-        if np.ptp(actual[:, j][np.isfinite(actual[:, j])]) == 0 or np.ptp(actual[:, j][np.isfinite(actual[:, j])]) < 5 * np.sqrt(np.mean([v*v for row in stds for v in row])):
+        if np.ptp(actual[:, j][np.isfinite(actual[:, j])]) == 0 or np.ptp(actual[:, j][np.isfinite(actual[:, j])]) < 5 * np.sqrt(np.mean([v*v for row in stds for v in row])) / np.sqrt(config()["replicates"]):
             failed.append('observable:' + key)
         final = np.array([actual[i, j, len(qtimes(w, q)) - 1] for i, q in enumerate(w.QUESTIONS)])
-        if np.ptp(final) == 0 or np.ptp(final) < 5 * np.sqrt(np.mean([row[-1]**2 for row in stds])):
+        if np.ptp(final) == 0 or np.ptp(final) < 5 * np.sqrt(np.mean([row[-1]**2 for row in stds])) / np.sqrt(config()["replicates"]):
             failed.append('observable-final:' + key)
     late = np.array([group(w, q) == 'late' for q in w.QUESTIONS])
     if late.any():

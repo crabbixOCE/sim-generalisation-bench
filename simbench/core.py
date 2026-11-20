@@ -33,6 +33,8 @@ def qtimes(w, q):
 
 
 def group(w, q):
+    if q.get('group') == 'big':
+        return 'big'
     return 'late' if qtimes(w, q) != w.TIMES else ('inside' if inside(w, qcontrols(q)) else 'outside')
 
 
@@ -46,7 +48,9 @@ def prompt(w, budget, timeout):
     measures = '\n'.join(f'  {k}: {v}' for k, v in w.OBSERVABLES.items())
     replicates = config()['replicates']
     snapshot = '\nProbes also show one replicate’s final snapshot.' if getattr(w, 'SNAPSHOTS', False) else ''
-    timing = (f'The first four questions use controls inside the probe range at times {w.TIMES}; the next four use controls outside that range at times {w.TIMES}. The last four use controls inside the range at later times {w.LATE_TIMES}. Each question supplies its requested times. Probes return only the recorded times above.' if hasattr(w, 'LATE_TIMES') else 'Predict every recorded time for each question.')
+    timing = (f'The first four questions use controls inside the probe range at times {w.TIMES}; the next four use controls outside that range at times {w.TIMES}. Questions 9–12 use controls inside the range at later times {w.LATE_TIMES}. Each question supplies its requested times. Probes return only the recorded times above.' if hasattr(w, 'LATE_TIMES') else 'Predict every recorded time for each question.')
+    if any(group(w, q) == 'big' for q in w.QUESTIONS):
+        timing += ' The final four questions ask about the stated population size at the recorded probe times. That population may exceed the probe range; the other controls are within it.'
     return f'''Predict a simulation from a small number of experiments.
 {w.DESCRIPTION}
 Controls (supply every control):

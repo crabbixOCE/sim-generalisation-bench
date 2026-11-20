@@ -19,7 +19,7 @@ def number(value):
 def result_line(s):
     return (f'{s["world"]:22} t={s.get("truth", 0)} b={s["budget"]:2} '
             f'overall={number(s["overall"])} inside={number(s["inside"])} '
-            f'outside={number(s["outside"])} late={number(s.get("late"))} oracle={number(s["oracle"])} '
+            f'outside={number(s["outside"])} late={number(s.get("late"))} big={number(s.get("big"))} oracle={number(s["oracle"])} '
             f'model={s.get("model")} effort={s.get("effort")} run={s.get("run", "?")}')
 
 
@@ -38,6 +38,8 @@ def main():
     p = sub.add_parser('pilot')
     p.add_argument('pattern', nargs='?', default='*')
     p.add_argument('--parallel', type=int)
+    p.add_argument('--model')
+    p.add_argument('--effort')
     sub.add_parser('rescore')
     p = sub.add_parser('generate')
     p.add_argument('--hidden', type=int, default=0)
@@ -45,6 +47,11 @@ def main():
     p.add_argument('--count', type=int, required=True)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--attempts', type=int, default=40)
+    p = sub.add_parser('generate-states')
+    p.add_argument('--dial', required=True, choices=['slow', 'threshold', 'unmeasured', 'size'])
+    p.add_argument('--level', required=True, type=float)
+    p.add_argument('--count', required=True, type=int)
+    p.add_argument('--seed', default=0, type=int)
     sub.add_parser('difficulty').add_argument('world', nargs='?', choices=names())
     sub.add_parser('results')
     sub.add_parser('show').add_argument('run', help='Start of a run folder name, e.g. schelling-b12')
@@ -61,16 +68,19 @@ def main():
     elif args.command == 'generate':
         from simbench.generate import generate
         generate(args.parts, args.count, args.seed, args.attempts, args.hidden)
+    elif args.command == 'generate-states':
+        from simbench.states import generate
+        generate(args.dial, args.level, args.count, args.seed)
     elif args.command == 'difficulty':
         from simbench.difficulty import difficulty, columns
-        print('world truth ' + ' '.join(columns))
+        print('world truth FAMILY DIALS ' + ' '.join(columns))
         for name in [args.world] if args.world else names():
             w = world(name)
             for t in range(len(w.TRUTHS)):
                 row = difficulty(w, t)
-                print(name, t, ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
+                print(name, t, row.get('family') or 'n/a', json.dumps(row.get('dials', {}), separators=(',', ':')), ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
     elif args.command == 'check':
-        print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late) valid')
+        print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
         for name in [args.world] if args.world else names():
             w = world(name)
             for truth in range(len(w.TRUTHS)):
@@ -84,9 +94,16 @@ def main():
                 if getattr(w, 'PARTS', 0):
                     from simbench.generate import failures
                     valid &= not failures(w, truth, ref, zero, fitted, curve)
+                if getattr(w, 'FAMILY', None) == 'habitat':
+                    from simbench.habitat import failures as habitat_failures
+                    valid &= not habitat_failures(w, ref)
+                    valid &= not habitat_failures(w, ref, zero, fitted, curve)
+                if getattr(w, 'FAMILY', None) == 'states':
+                    from simbench.states import failures as state_failures
+                    valid &= not state_failures(w, truth, ref, zero, fitted, curve)
                 print(f'{name:23} {truth} {zero["floor"]:.4f} {zero["baseline"]:.4f} '
                       f'{number(zero["overall"])} {number(fitted["overall"])} {number(curve)} '
-                      f'{number(fitted["overall"])}/{number(fitted["inside"])}/{number(fitted["outside"])}/{number(fitted["late"])} '
+                      f'{number(fitted["overall"])}/{number(fitted["inside"])}/{number(fitted["outside"])}/{number(fitted["late"])}/{number(fitted["big"])} '
                       f'{"yes" if valid else "no"}', flush=True)
     elif args.command == 'rescore':
         from simbench.runner import grade
@@ -120,23 +137,35 @@ def main():
             s = json.loads(path.read_text())
             s['run'] = path.parent.name
             all_rows.append(s)
-            print(result_line(s))
+            w = world(s['world']) if s['world'] in names() else None
+            print(result_line(s) + (f' FAMILY={w.FAMILY} DIALS={getattr(w, 'DIALS', {})}' if hasattr(w, 'FAMILY') else ''))
             parts = getattr(world(s['world']), 'PARTS', 0) if s['world'] in names() else None
             groups[(s.get('model'), parts, s['budget'])].append(s)
         print('Mean skill by model, parts (hand-written = 0), budget:')
         for (model, parts, budget), rows in sorted(groups.items(), key=lambda item: str(item[0])):
             means = [number(float(np.mean(v))) if (v := [s[k] for s in rows if s.get(k) is not None]) else 'n/a'
-                     for k in ['overall', 'inside', 'outside', 'late']]
-            print(f'{model} parts={parts} b={budget} overall={means[0]} inside={means[1]} outside={means[2]} late={means[3]}')
+                     for k in ['overall', 'inside', 'outside', 'late', 'big']]
+            print(f'{model} parts={parts} b={budget} overall={means[0]} inside={means[1]} outside={means[2]} late={means[3]} big={means[4]}')
 
+        levels = defaultdict(list)
+        for s in all_rows:
+            if s['world'] in names():
+                w = world(s['world'])
+                for dial, level in getattr(w, 'DIALS', {}).items():
+                    if s.get('overall') is not None:
+                        levels[(s.get('model'), s['budget'], getattr(w, 'FAMILY', 'unspecified'), dial, level)].append(s['overall'])
+        for key, values in sorted(levels.items(), key=str):
+            print('Mean skill model/budget/family/dial/level:', *key, number(float(np.mean(values))), f'n={len(values)}')
         from simbench.difficulty import correlations
         correlations(all_rows)
 
     else:
-        from simbench.runner import build_images, run
+        from simbench.runner import build_images, build_claude_image, claude, run
+        cfg.update({k: getattr(args, k) or cfg[k] for k in ['model', 'effort']})
         build_images()
+        if claude(cfg):
+            build_claude_image()
         if args.command == 'run':
-            cfg.update({k: getattr(args, k) or cfg[k] for k in ['model', 'effort']})
             jobs = [(args.world, args.truth, args.budget)]
         else:
             # Resumable: skip any world and budget already scored with this model and effort.

@@ -95,7 +95,7 @@ def score(w, pred, ref):
     truth, scale, noise, baseline, _ = ref
     groups = np.array([group(w, q) for q in w.QUESTIONS])
     result = {}
-    for name, mask in [('overall', np.ones(len(groups), bool))] + [(g, groups == g) for g in ['inside', 'outside', 'late']]:
+    for name, mask in [('overall', np.ones(len(groups), bool))] + [(g, groups == g) for g in ['inside', 'outside', 'late', 'big']]:
         floor = errors(noise, truth, scale, mask)
         base = errors(baseline, truth, scale, mask)
         error = errors(pred, truth, scale, mask)
@@ -165,11 +165,35 @@ def oracle(w, probes, candidates_only=False):
     with multiprocessing.get_context('fork').Pool(
             min(16, len(os.sched_getaffinity(0))), initializer=fit_context,
             initargs=(w, probes, observed, scale)) as pool:
-        fits = pool.map(fit_setting, [(h, 1, 2) for h in candidates])
-        survivors = np.argsort(fits)[:32]
-        fits = pool.map(fit_setting, [(candidates[i], 4, len(probes)) for i in survivors])
+        fits = pool.map(fit_setting, [(h, 1, len(probes)) for h in candidates])
+        survivors = np.argsort(fits)[:64]
+        # Replicate noise must not decide among nearly identical settings.
+        fits = pool.map(fit_setting, [(candidates[i], 32, len(probes)) for i in survivors])
+        if len(candidates) == 4096:
+            # A sampled large prior can miss good settings. Search one-coordinate
+            # neighbours of the four best fits, using probes alone.
+            seen = {tuple(h.items()) for h in candidates}
+            neighbours = []
+            for i in np.argsort(fits)[:4]:
+                h = candidates[survivors[i]]
+                for key, values in w.HIDDEN.items():
+                    if len(values) == 2 and all(type(v) is int for v in values):
+                        values = range(values[0], values[1] + 1)
+                    for value in values:
+                        other = {**h, key: value}
+                        signature = tuple(other.items())
+                        if signature not in seen:
+                            seen.add(signature)
+                            neighbours.append(other)
+            if neighbours:
+                coarse = pool.map(fit_setting, [(h, 4, len(probes)) for h in neighbours])
+                extra = [neighbours[i] for i in np.argsort(coarse)[:16]]
+                extra_fits = pool.map(fit_setting, [(h, 32, len(probes)) for h in extra])
+                survivors = np.r_[survivors, np.arange(len(candidates), len(candidates) + len(extra))]
+                candidates += extra
+                fits += extra_fits
     if candidates_only:
-        return [candidates[i] for i in survivors]
+        return [candidates[survivors[i]] for i in np.argsort(fits)[:32]]
     best = np.argsort(fits)[:3]
     weights = 1 / np.maximum(np.array(fits)[best], 1e-12) ** 4
     return np.average([predict(w, candidates[survivors[i]], seed(w, 100000)) for i in best],

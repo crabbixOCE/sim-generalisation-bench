@@ -32,20 +32,34 @@ def build_images():
                 raise RuntimeError(built.stdout + built.stderr)
 
 
+def claude(cfg):
+    return cfg['model'].startswith('anthropic/')
+
+
+def build_claude_image():
+    # A separate tag, so runs with the Codex agent keep the image they always had.
+    built = subprocess.run(['docker', 'build', '-q', '-t', 'simbench-agent-claude:pilot', '-'],
+                           input=(ROOT / 'sandbox/Claude.Dockerfile').read_text(), capture_output=True, text=True)
+    if built.returncode:
+        raise RuntimeError(built.stdout + built.stderr)
+
+
 def bundle(task, w, budget, cfg, public, truth=0):
     (task / 'environment').mkdir(parents=True)
     (task / 'tests').mkdir()
     (task / 'tests/test.sh').write_text('#!/bin/sh\nexit 0\n')
     (task / 'instruction.md').write_text(public)
+    image = 'simbench-agent-claude:pilot' if claude(cfg) else 'simbench-agent:pilot'
+    hosts = ['api.anthropic.com'] if claude(cfg) else cfg['allowed_hosts']
     (task / 'task.toml').write_text(toml.dumps({
         'agent': {'timeout_sec': cfg['timeout'], 'user': 'node'},
-        'environment': {'docker_image': 'simbench-agent:pilot', 'cpus': cfg['cpus'],
+        'environment': {'docker_image': image, 'cpus': cfg['cpus'],
                         'memory_mb': cfg['memory'], 'network_mode': 'allowlist',
-                        'allowed_hosts': cfg['allowed_hosts']}}))
+                        'allowed_hosts': hosts}}))
     secure = {'init': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'],
               'pids_limit': 256}
     services = {
-        'main': {**secure, 'image': 'simbench-agent:pilot', 'user': 'root', 'networks': ['sealed'],
+        'main': {**secure, 'image': image, 'user': 'root', 'networks': ['sealed'],
                  'command': ['python3', '/opt/simbench/network.py', 'lock', 'proxy', 'world'],
                  'cap_add': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETUID', 'SETGID', 'NET_ADMIN'],
                  'depends_on': {'proxy': {'condition': 'service_started'},
@@ -54,7 +68,7 @@ def bundle(task, w, budget, cfg, public, truth=0):
                                  'ALL_PROXY': 'http://proxy:8080', 'NO_PROXY': 'localhost,127.0.0.1,world'}},
         'proxy': {**secure, 'image': 'simbench-agent:pilot', 'networks': ['sealed', 'egress'],
                   'command': ['python3', '-I', '/opt/simbench/network.py', 'proxy'],
-                  'environment': {'SIMBENCH_ALLOWED_HOSTS': json.dumps(cfg['allowed_hosts'])}},
+                  'environment': {'SIMBENCH_ALLOWED_HOSTS': json.dumps(hosts)}},
         'world': {**secure, 'image': 'simbench-world:pilot', 'networks': ['sealed'], 'read_only': True,
                   'tmpfs': ['/logs:uid=1000,gid=1000,size=16m', '/tmp:size=16m'],
                   'mem_limit': '512m', 'cpus': 1,
@@ -69,10 +83,22 @@ def bundle(task, w, budget, cfg, public, truth=0):
 
 
 async def run(w, budget, cfg, truth=0):
-    auth = Path(os.environ.get('CODEX_AUTH_JSON_PATH',
-                Path(os.environ.get('CODEX_HOME', Path.home() / '.codex')) / 'auth.json'))
-    if not auth.is_file():
-        raise RuntimeError(f'Missing login: {auth}; run codex login')
+    common = {'reasoning_effort': cfg['effort'], 'disable_web_search': True}
+    if claude(cfg):
+        # The subscription token from `claude setup-token`, read from the environment and never stored.
+        if not os.environ.get('CLAUDE_CODE_OAUTH_TOKEN'):
+            raise RuntimeError('Missing login: set CLAUDE_CODE_OAUTH_TOKEN (from claude setup-token)')
+        agent = dict(import_path='simbench.runtime:DiscoveryClaude',
+                     env={'CLAUDE_CODE_OAUTH_TOKEN': os.environ['CLAUDE_CODE_OAUTH_TOKEN'], 'CLAUDE_FORCE_OAUTH': 'true'},
+                     kwargs={**common, 'version': '2.1.322', 'disallowed_tools': 'Agent,Task'})
+    else:
+        auth = Path(os.environ.get('CODEX_AUTH_JSON_PATH',
+                    Path(os.environ.get('CODEX_HOME', Path.home() / '.codex')) / 'auth.json'))
+        if not auth.is_file():
+            raise RuntimeError(f'Missing login: {auth}; run codex login')
+        agent = dict(import_path='simbench.runtime:DiscoveryCodex',
+                     env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
+                     kwargs={**common, 'version': '0.169.1'})
     stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')
     dest = STORE / f'{w.__name__.split(".")[-1]}-t{truth}-b{budget}-{stamp}'
     dest.mkdir(parents=True)
@@ -86,10 +112,8 @@ async def run(w, budget, cfg, truth=0):
         bundle(task, w, budget, cfg, public, truth)
         job = await Job.create(JobConfig(
             job_name='pilot', jobs_dir=tmp / 'harbor', n_concurrent_trials=1, n_attempts=1, quiet=True,
-            agents=[AgentConfig(import_path='simbench.runtime:DiscoveryCodex', model_name=cfg['model'],
-                env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
-                kwargs={'version': '0.165.0', 'reasoning_effort': cfg['effort'],
-                        'disable_web_search': True, 'questions_file': str(qfile)})],
+            agents=[AgentConfig(import_path=agent['import_path'], model_name=cfg['model'], env=agent['env'],
+                                kwargs={**agent['kwargs'], 'questions_file': str(qfile)})],
             tasks=[TaskConfig(path=task)],
             environment=EnvironmentConfig(import_path='simbench.runtime:RestrictedDocker', delete=True,
                                           kwargs={'auto_mounting': False}),
@@ -106,7 +130,7 @@ async def run(w, budget, cfg, truth=0):
             matches = list((tmp / 'harbor').rglob(name))
             if matches:
                 shutil.copy(matches[0], dest / name)
-        transcripts = list((tmp / 'harbor').rglob('codex.txt'))
+        transcripts = list((tmp / 'harbor').rglob('claude-code.txt' if claude(cfg) else 'codex.txt'))
         (dest / 'transcript.txt').write_text('\n'.join(p.read_text() for p in transcripts))
         if error and not timed_out:
             raise RuntimeError(f'{error.exception_type}: {error.exception_message}')
