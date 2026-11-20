@@ -32,33 +32,77 @@ class RestrictedDocker(DockerEnvironment):
 
 class Options(CodexOptions):
     questions_file: str
+    public_dir: str | None = None
+    hidden_file: str | None = None
 
 
 class ClaudeOptions(ClaudeCodeOptions):
     questions_file: str
+    public_dir: str | None = None
+    hidden_file: str | None = None
+
+
+# Kill the agent's leftover processes but not the container's keep-alive (`sleep infinity`, child of init).
+STOP_AGENT = ("for p in $(pgrep -u node); do [ \"$p\" = \"$$\" ] && continue; "
+              "[ \"$(tr '\\0' ' ' < /proc/$p/cmdline 2>/dev/null)\" = 'sleep infinity ' ] && "
+              "[ \"$(cut -d' ' -f4 /proc/$p/stat 2>/dev/null)\" = 1 ] && continue; "
+              "kill -9 $p 2>/dev/null; done; true")
+CLOSE = ("python3 -c \"import urllib.request as u; u.build_opener(u.ProxyHandler({})).open("
+         "u.Request('http://world:8081/close', data=b'{}'), timeout=30)\"")
 
 
 class Discovery:
     """Hand the agent its questions and collect its predictions, whichever CLI runs it."""
 
-    def __init__(self, *args, questions_file, **kwargs):
+    def __init__(self, *args, questions_file, public_dir=None, hidden_file=None, **kwargs):
         self.questions_file = Path(questions_file)
-        super().__init__(*args, questions_file=questions_file, **kwargs)
+        self.public_dir = Path(public_dir) if public_dir else None
+        self.hidden_file = Path(hidden_file) if hidden_file else None
+        super().__init__(*args, questions_file=questions_file, public_dir=public_dir,
+                         hidden_file=hidden_file, **kwargs)
 
     @staticmethod
     def name():
         return 'simbench'
 
     async def run(self, instruction, environment, context):
-        await environment.upload_file(self.questions_file, '/app/questions.json')
+        if self.public_dir:
+            for path in sorted(self.public_dir.iterdir()):
+                await environment.upload_file(path, f'/app/{path.name}')
+        else:
+            await environment.upload_file(self.questions_file, '/app/questions.json')
         try:
             await super().run(instruction, environment, context)
         finally:
+            if self.hidden_file:
+                await self.grade_model(environment)
+            else:
+                try:
+                    await environment.download_file(
+                        '/app/work/predictions.json', self.logs_dir / 'predictions.json')
+                except Exception:
+                    pass  # Missing files are reported by the host alongside the transcript.
+
+    async def grade_model(self, environment):
+        """Close pilots, stop the agent's processes, then run its model on the hidden policies."""
+        log = []
+        for command, user in [(CLOSE, 'node'), (STOP_AGENT, 'node')]:
             try:
-                await environment.download_file(
-                    '/app/work/predictions.json', self.logs_dir / 'predictions.json')
-            except Exception:
-                pass  # Missing files are reported by the host alongside the transcript.
+                result = await environment.exec(command, user=user, timeout_sec=60)
+                log.append(f'$ {command}\n{result.return_code} {result.stdout or ""}{result.stderr or ""}')
+            except Exception as error:
+                log.append(f'$ {command}\n{type(error).__name__}: {error}')
+        await environment.upload_file(self.hidden_file, '/app/hidden.json')
+        try:
+            result = await environment.exec(
+                'cd /app/work && timeout 600 python3 /opt/simbench/run_model.py /app/hidden.json '
+                '/app/work/hidden_predictions.json', user='node', timeout_sec=660)
+            log.append(f'$ run_model\n{result.return_code} {result.stdout or ""}{result.stderr or ""}')
+            await environment.download_file('/app/work/hidden_predictions.json',
+                                            self.logs_dir / 'predictions.json')
+        except Exception as error:
+            log.append(f'run_model failed: {type(error).__name__}: {error}')
+        (self.logs_dir / 'model_run.txt').write_text('\n'.join(log))
 
 
 class DiscoveryCodex(Discovery, Codex):

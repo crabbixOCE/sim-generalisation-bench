@@ -20,7 +20,12 @@ def result_line(s):
     return (f'{s["world"]:22} t={s.get("truth", 0)} b={s["budget"]:2} '
             f'overall={number(s["overall"])} inside={number(s["inside"])} '
             f'outside={number(s["outside"])} late={number(s.get("late"))} big={number(s.get("big"))} oracle={number(s["oracle"])} '
-            f'model={s.get("model")} effort={s.get("effort")} run={s.get("run", "?")}')
+            f'model={s.get("model")} effort={s.get("effort")} run={s.get("run", "?")}'
+            + (f' cost={s["cost"]:g} value={number(s["value"])} net={number(s["net"])}' if 'net' in s else ''))
+
+
+def is_labour(name):
+    return getattr(world(name), 'FAMILY', None) == 'labour'
 
 
 def main():
@@ -52,22 +57,35 @@ def main():
     p.add_argument('--level', required=True, type=float)
     p.add_argument('--count', required=True, type=int)
     p.add_argument('--seed', default=0, type=int)
+    p = sub.add_parser('generate-labour')
+    p.add_argument('--count', required=True, type=int)
+    p.add_argument('--seed', default=0, type=int)
+    p.add_argument('--attempts', default=20, type=int)
     sub.add_parser('difficulty').add_argument('world', nargs='?', choices=names())
     sub.add_parser('results')
     sub.add_parser('show').add_argument('run', help='Start of a run folder name, e.g. schelling-b12')
     args = parser.parse_args()
     cfg = config()
-    if args.command in ['task', 'run'] and not 0 <= args.budget <= max(cfg['budgets']):
+    if args.command in ['task', 'run'] and not is_labour(args.world) and not 0 <= args.budget <= max(cfg['budgets']):
         parser.error('Budget must be between zero and the largest configured budget')
     if args.command in ['task', 'run'] and not 0 <= args.truth < len(world(args.world).TRUTHS):
         parser.error('Truth index is outside this world’s TRUTHS')
-    if args.command == 'task':
+    if args.command == 'task' and is_labour(args.world):
+        from simbench import labour
+        w = world(args.world)
+        print(labour.prompt(w, cfg['timeout']), end='')
+        for name, text in labour.public_files(w).items():
+            print(f'\n/app/{name}\n' + (text if len(text) < 3000 else text[:3000] + '...'))
+    elif args.command == 'task':
         w = world(args.world)
         print(prompt(w, args.budget, cfg['timeout']), end='')
         print('\n/app/questions.json\n' + json.dumps(questions(w), indent=2))
     elif args.command == 'generate':
         from simbench.generate import generate
         generate(args.parts, args.count, args.seed, args.attempts, args.hidden)
+    elif args.command == 'generate-labour':
+        from simbench.labour import generate
+        generate(args.count, args.seed, args.attempts)
     elif args.command == 'generate-states':
         from simbench.states import generate
         generate(args.dial, args.level, args.count, args.seed)
@@ -76,6 +94,8 @@ def main():
         print('world truth FAMILY DIALS ' + ' '.join(columns))
         for name in [args.world] if args.world else names():
             w = world(name)
+            if getattr(w, 'FAMILY', None) == 'labour':
+                continue  # check reports the labour frontier.
             for t in range(len(w.TRUTHS)):
                 row = difficulty(w, t)
                 print(name, t, row.get('family') or 'n/a', json.dumps(row.get('dials', {}), separators=(',', ':')), ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
@@ -83,6 +103,14 @@ def main():
         print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
         for name in [args.world] if args.world else names():
             w = world(name)
+            if getattr(w, 'FAMILY', None) == 'labour':
+                from simbench import labour
+                bad, info = labour.failures(w)
+                print(f'{name:23} labour consensus={number(info["consensus"])} reduced_form={number(info["reduced_form"])} '
+                      f'frontier=' + ','.join(f'{r["pilots"]}:{r["cost"]:g}:{number(r["skill"])}' for r in info['rows']) +
+                      f' best_value={info["best_value"]:.3f}@{info["best_cost"]:g} {"yes" if not bad else "no " + "; ".join(bad)}',
+                      flush=True)
+                continue
             for truth in range(len(w.TRUTHS)):
                 ref = reference(w, max(cfg['budgets']), truth)
                 zero = score(w, oracle(w, []), ref)
@@ -166,7 +194,7 @@ def main():
         if claude(cfg):
             build_claude_image()
         if args.command == 'run':
-            jobs = [(args.world, args.truth, args.budget)]
+            jobs = [(args.world, args.truth, budgets(args.world, cfg)[0] if is_labour(args.world) else args.budget)]
         else:
             # Resumable: skip any world and budget already scored with this model and effort.
             done = [json.loads(p.read_text()) for p in STORE.glob('*/score.json')]
@@ -174,9 +202,16 @@ def main():
                     if (s.get('model'), s.get('effort')) == (cfg['model'], cfg['effort'])}
             jobs = [(n, t, b) for n in names() if fnmatch.fnmatchcase(n, args.pattern)
                     for t in range(min(cfg['truths'], len(world(n).TRUTHS)))
-                    for b in cfg['budgets'] if (n, t, b) not in done]
+                    for b in budgets(n, cfg) if (n, t, b) not in done]
             print(f'{len(done)} already scored, {len(jobs)} to run', flush=True)
         asyncio.run(run_all(jobs, cfg, args.command == 'pilot' and args.parallel or cfg['parallel']))
+
+
+def budgets(name, cfg):
+    if is_labour(name):
+        from simbench import labour
+        return [int(labour.CAP)]
+    return cfg['budgets']
 
 
 def show(run):

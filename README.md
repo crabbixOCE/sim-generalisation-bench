@@ -144,3 +144,85 @@ Non-threshold sweeps do not prescribe a tipping point. Empty cells mean the
 bounded search found no world passing every filter. Measurement variation uses
 five times RMS single-run standard deviation divided by sqrt(configured probe
 replicates), at the final requested time and across all questions and times.
+
+## Labour family: minimum-wage policy (`lb_*`)
+
+A different task shape: build a model from observational data plus costly experiments, and
+submit it as code. `simbench/labour.py` holds the simulator, oracle, scoring and generator.
+
+**Economy.** 24 commuting zones (neighbours from 3-nearest geography), six skill groups and five
+firm productivity types per zone. Each year, firms post marked-down wages; workers choose a
+workplace zone (elasticity 3, neighbours weighted by `d`) and then a firm (elasticity `eps`);
+participation follows a nested logit with elasticity `eta`. A minimum wage raises pay where it
+lies between the markdown wage and productivity (monopsony gains), and destroys jobs whose
+productivity is below `(1 - pass_)` × minimum (smoothed by within-cell dispersion; `pass_` is price
+pass-through). Firm counts adjust toward profitability at speed `rho` (reallocation); a rise in a
+skill group's labour share drives automation (`alpha`, time constant `tau`). Demand shocks are
+national plus local AR(1). Hidden parameters: `eps, eta, rho, alpha, tau, d, pass_`, drawn
+uniformly from `labour.PRIOR`.
+
+**Agent's information.** `/app/panel.csv`: years -12..0, five outcomes per zone (employment,
+low-skill employment, jobs per resident, mean wage, firms per 1000) from a noisy routine survey,
+plus the minimum wage and the exact log demand index. Past minimum-wage rises were made by local
+governments, mostly in local booms, and never exceeded 0.42 of the mean wage. So naive panel
+regressions are confounded, and the regime where pass-through matters is unobserved.
+`/app/zones.json`: population, neighbours, current wage and minimum wage.
+
+**Pilots.** `pilot '{"zones": [...], "bite": b, "years": n}'`, with 1–8 zones, bite 0.35–0.55
+and 1–3 years. A pilot returns all zones' outcomes from a five-times-larger evaluation survey.
+It costs `2 + 0.25 × zones × years`, with a total cap of 48.
+
+**Deliverable.** `/app/work/model.py` with `predict(policy)`, returning the expected *effect*
+(policy minus unchanged minimum wages) on each outcome for years 1..n. The effect is
+population-weighted over the policy's zones. After the agent finishes, `runtime.Discovery`:
+
+1. closes the pilot service;
+2. kills the agent's processes;
+3. uploads 16 hidden policies;
+4. runs the model through `sandbox/run_model.py`, with a 10-minute limit.
+
+The 16 hidden policies are:
+
+| Group | Count | Zones | Bite | Years |
+|---|---|---|---|---|
+| inside | 4 | 6 | 0.42–0.55 | 3 |
+| outside | 4 | 6 | 0.60–0.72 | 3 |
+| late | 4 | 6 | 0.42–0.55 | 10 |
+| national | 4 | all 24 | 0.45–0.72 | 10 |
+
+A policy the model fails on is scored as "no effect".
+
+**Score.** Skill uses the usual capped normalised error, but:
+- the baseline is "no effect";
+- the floor is a second 256-run ensemble;
+- each outcome's scale is the RMS true effect on that outcome.
+
+From skill:
+- value = clip(skill, −1, 1) − 0.01 × pilot cost;
+- `net` = value / V\*, where V\* is the oracle's best value along a fixed 8-pilot bank (`labour.frontier`, cached on disk).
+
+**Oracle.** The oracle knows the model class and nothing else: it uses the same panel and pilots as
+the agent.
+- **Likelihood:** profile likelihood with residual variance per outcome profiled out. It uses panel levels plus pilot changes since year 0, demeaned across zones (a DiD contrast). The pilot term is tempered by 2.
+- **Search:** Latin-hypercube screen, then local refinement.
+- **Sampling:** component-wise adaptive Metropolis.
+- **Prediction:** averages over 32 posterior draws, so unidentified parameters are averaged over rather than guessed.
+
+**Generation filters:**
+
+| Filter | Requirement |
+|---|---|
+| Bank oracle skill | ≥ .85 |
+| Best net value V\* | ≥ .3 |
+| Oracle's optimum | Includes at least one pilot |
+| Consensus model (mid-prior parameters, no data) | ≤ .5 |
+| Two-way fixed-effects panel regression, extrapolated linearly | ≤ .5 |
+
+`generate-labour` also prints each mechanism's ablation effect in floor units.
+
+```sh
+uv run simbench generate-labour --count 4 --seed 7
+uv run simbench check lb_123456789      # frontier, baselines, filters
+uv run simbench task lb_123456789       # prompt and public files
+uv run simbench run lb_123456789
+```

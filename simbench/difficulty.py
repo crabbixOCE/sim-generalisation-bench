@@ -67,7 +67,7 @@ def correlations(rows):
     available = set(names())
     for model, budget in sorted({(s.get('model'), s['budget']) for s in rows}, key=str):
         selected = [s for s in rows if (s.get('model'), s['budget']) == (model, budget)
-                    and s['world'] in available]
+                    and s['world'] in available and getattr(world(s['world']), 'FAMILY', None) != 'labour']
         metrics = [difficulty(world(s['world']), s.get('truth', 0)) for s in selected]
         measures = columns + sorted({k for d in metrics for k in d.get('dials', {})})
         for column in measures:

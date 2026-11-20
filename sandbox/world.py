@@ -21,6 +21,8 @@ def application(env, respond):
         respond(code, [('Content-Type', 'application/json')])
         return [json.dumps(value).encode()]
 
+    if getattr(w, 'FAMILY', None) == 'labour':
+        return labour_request(env, reply)
     if env['REQUEST_METHOD'] == 'GET':
         return reply('200 OK', {'used': used, 'remaining': budget - used})
     if used >= budget:
@@ -47,6 +49,36 @@ def application(env, respond):
               'std': {k: np.std([r[k] for r in runs], axis=0).tolist() for k in w.OBSERVABLES}}
     if getattr(w, 'SNAPSHOTS', False):
         result['snapshot'] = runs[0].get('_snapshot')
+    with log.open('a') as stream:
+        stream.write(json.dumps(result) + '\n')
+    return reply('200 OK', result)
+
+
+spent, closed = 0., False
+
+
+def labour_request(env, reply):
+    """Costed pilots for the labour family; /close ends pilots before hidden grading."""
+    global spent, closed
+    from simbench import labour
+    status = {'spent': spent, 'remaining': labour.CAP - spent, 'cap': labour.CAP, 'closed': closed}
+    if env['REQUEST_METHOD'] == 'GET':
+        return reply('200 OK', status)
+    if env.get('PATH_INFO') == '/close':
+        closed = True
+        return reply('200 OK', {**status, 'closed': True})
+    if closed:
+        return reply('403 Forbidden', {'error': 'Pilots are closed'})
+    try:
+        policy = labour.validate(w, json.loads(env['wsgi.input'].read(int(env['CONTENT_LENGTH']))))
+    except (ValueError, TypeError, KeyError) as error:
+        return reply('400 Bad Request', {'error': str(error)})
+    price = labour.cost(policy)
+    if spent + price > labour.CAP + 1e-9:
+        return reply('429 Too Many Requests', {'error': f'Pilot costs {price:g}; only {labour.CAP - spent:g} remains'})
+    spent += price
+    result = labour.pilot(w, policy, secrets.randbits(32))
+    result['spent'] = spent
     with log.open('a') as stream:
         stream.write(json.dumps(result) + '\n')
     return reply('200 OK', result)

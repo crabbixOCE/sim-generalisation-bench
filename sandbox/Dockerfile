@@ -12,7 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PATH="/opt/analysis/bin:${PATH}"
 COPY network.py /opt/simbench/network.py
 COPY probe.py /usr/local/bin/probe
-RUN chmod 755 /usr/local/bin/probe
+COPY probe.py /usr/local/bin/pilot
+COPY run_model.py /opt/simbench/run_model.py
+RUN chmod 755 /usr/local/bin/probe /usr/local/bin/pilot && chmod 644 /opt/simbench/run_model.py
 WORKDIR /app
 USER node
 

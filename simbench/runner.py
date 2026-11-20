@@ -20,7 +20,7 @@ from simbench.scoring import array, oracle, reference, score
 def build_images():
     with tempfile.TemporaryDirectory(prefix='simbench-build-') as directory:
         context = Path(directory)
-        for name in ['Dockerfile', 'World.Dockerfile', 'network.py', 'probe.py', 'world.py']:
+        for name in ['Dockerfile', 'World.Dockerfile', 'network.py', 'probe.py', 'world.py', 'run_model.py']:
             shutil.copy(ROOT / 'sandbox' / name, context / name)
         shutil.copytree(ROOT / 'worlds', context / 'worlds', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(ROOT / 'simbench', context / 'simbench', ignore=shutil.ignore_patterns('__pycache__'))
@@ -99,15 +99,27 @@ async def run(w, budget, cfg, truth=0):
         agent = dict(import_path='simbench.runtime:DiscoveryCodex',
                      env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
                      kwargs={**common, 'version': '0.169.1'})
+    labour = is_labour(w)
+    if labour:
+        from simbench import labour as family
+        budget = int(family.CAP)
     stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')
     dest = STORE / f'{w.__name__.split(".")[-1]}-t{truth}-b{budget}-{stamp}'
     dest.mkdir(parents=True)
-    public = prompt(w, budget, cfg['timeout'])
+    public = family.prompt(w, cfg['timeout']) if labour else prompt(w, budget, cfg['timeout'])
     (dest / 'prompt.txt').write_text(public)
     with tempfile.TemporaryDirectory(prefix='simbench-trial-') as directory:
         tmp = Path(directory)
         qfile = tmp / 'questions.json'
         qfile.write_text(json.dumps(questions(w)))
+        if labour:
+            # Public data goes to /app; hidden policies only reach the container after pilots close.
+            (tmp / 'public').mkdir()
+            for name, text in family.public_files(w).items():
+                (tmp / 'public' / name).write_text(text)
+            (tmp / 'hidden.json').write_text(json.dumps(
+                {f'q{i}': family.public(q) for i, q in enumerate(w.QUESTIONS)}))
+            agent['kwargs'].update(public_dir=str(tmp / 'public'), hidden_file=str(tmp / 'hidden.json'))
         task = tmp / 'task'
         bundle(task, w, budget, cfg, public, truth)
         job = await Job.create(JobConfig(
@@ -126,7 +138,7 @@ async def run(w, budget, cfg, truth=0):
             raise RuntimeError(detail) from None
         error = result.trial_results[0].exception_info
         timed_out = bool(error and 'timeout' in (error.exception_type + error.exception_message).lower())
-        for name in ['predictions.json', 'probes.jsonl']:
+        for name in ['predictions.json', 'probes.jsonl', 'model_run.txt']:
             matches = list((tmp / 'harbor').rglob(name))
             if matches:
                 shutil.copy(matches[0], dest / name)
@@ -143,7 +155,14 @@ async def run(w, budget, cfg, truth=0):
     return scores
 
 
+def is_labour(w):
+    return getattr(w, 'FAMILY', None) == 'labour'
+
+
 def grade(w, budget, cfg, dest, timed_out, truth=0):
+    if is_labour(w):
+        from simbench import labour
+        return labour.grade(w, cfg, dest, timed_out)
     probes = [json.loads(line) for line in (dest / 'probes.jsonl').read_text().splitlines()] if (dest / 'probes.jsonl').exists() else []
     ref = reference(w, max(cfg['budgets']), truth)
     scores = score(w, array(w, json.loads((dest / 'predictions.json').read_text())), ref)
