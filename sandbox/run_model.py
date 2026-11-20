@@ -12,6 +12,8 @@ import traceback
 
 OUTCOMES = ['employment', 'low_skill_employment', 'jobs', 'wage', 'firms']
 policies = json.load(open(sys.argv[1]))
+if isinstance(policies, list):
+    policies = {f'q{i}': p for i, p in enumerate(policies)}
 out, errors = {}, {}
 try:
     sys.path.insert(0, '/app/work')
