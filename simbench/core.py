@@ -3,10 +3,11 @@ import importlib
 import json
 import tomllib
 from pathlib import Path
+from worlds import __path__ as world_paths
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path.home() / '.local/share/simbench/pilot'
-WORLD_PACKAGES = ('worlds', 'experiments.covasim.worlds')
+COVASIM_WORLDS = ROOT / 'experiments/covasim/worlds'
 
 
 def config():
@@ -14,15 +15,14 @@ def config():
 
 
 def world(name):
-    for package in WORLD_PACKAGES[1:]:
-        if (ROOT.joinpath(*package.split('.')) / f'{name}.py').is_file():
-            return importlib.import_module(f'{package}.{name}')
+    if (COVASIM_WORLDS / f'{name}.py').is_file():
+        return importlib.import_module(f'experiments.covasim.worlds.{name}')
     return importlib.import_module(f'worlds.{name}')
 
 
 def names():
-    return sorted({p.stem for package in WORLD_PACKAGES
-                   for p in ROOT.joinpath(*package.split('.')).glob('*.py') if p.stem != '__init__'})
+    return sorted({path.stem for directory in (*world_paths, COVASIM_WORLDS) for path in Path(directory).glob('*.py')
+                   if path.stem != '__init__'})
 
 
 def inside(w, controls):

@@ -1,4 +1,5 @@
-"""Private probe service. Single-threaded requests enforce the count budget."""
+"""Private probe service. Single-threaded requests enforce experiment budgets."""
+from collections import defaultdict
 import json
 import os
 import secrets
@@ -10,6 +11,8 @@ from simbench.core import world
 w = world(os.environ['WORLD'])
 budget = int(os.environ['BUDGET'])
 used = 0
+design_counts = defaultdict(int)
+experiment = getattr(w, 'EXPERIMENT', None)
 log = Path('/logs/probes.jsonl')
 log.touch()
 
@@ -25,6 +28,8 @@ def application(env, respond):
         return labour_request(env, reply)
     if getattr(w, 'FAMILY', None) == 'health':
         return health_request(env, reply)
+    if experiment is not None:
+        return experiment_request(env, reply)
     if env['REQUEST_METHOD'] == 'GET':
         return reply('200 OK', {'used': used, 'remaining': budget - used})
     if used >= budget:
@@ -57,6 +62,28 @@ def application(env, respond):
 
 
 spent, closed = 0., False
+
+
+def experiment_request(env, reply):
+    global used
+    if env['REQUEST_METHOD'] == 'GET':
+        return reply('200 OK', {'used': used, 'remaining': budget - used, 'spent': used * experiment.price})
+    try:
+        design, n = experiment.validate_sample(
+            json.loads(env['wsgi.input'].read(int(env.get('CONTENT_LENGTH') or 0))))
+    except (ValueError, TypeError) as error:
+        return reply('400 Bad Request', {'error': str(error)})
+    if n > budget - used:
+        return reply('429 Too Many Requests', {'error': 'Insufficient measurements remaining',
+                                              'remaining': budget - used})
+    seed = w.TRUTHS[int(os.environ['TRUTH'])]
+    result = experiment.observe(seed, w.VARIANT, design, design_counts[design], n)
+    result.update(spent=(used + n) * experiment.price, remaining=budget - used - n)
+    with log.open('a') as stream:
+        stream.write(json.dumps(result) + '\n')
+    design_counts[design] += n
+    used += n
+    return reply('200 OK', result)
 
 
 def labour_request(env, reply):
