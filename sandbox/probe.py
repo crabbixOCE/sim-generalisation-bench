@@ -15,7 +15,7 @@ request = urllib.request.Request('http://world:8081/' + ('status' if args.status
                                  data=None if args.status else args.controls.encode())
 try:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=60) as response:
+    with opener.open(request, timeout=300) as response:
         print(response.read().decode())
 except urllib.error.HTTPError as error:
     print(error.read().decode())

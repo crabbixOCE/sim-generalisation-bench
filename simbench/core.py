@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path.home() / '.local/share/simbench/pilot'
+WORLD_PACKAGES = ('worlds', 'experiments.covasim.worlds')
 
 
 def config():
@@ -13,11 +14,15 @@ def config():
 
 
 def world(name):
+    for package in WORLD_PACKAGES[1:]:
+        if (ROOT.joinpath(*package.split('.')) / f'{name}.py').is_file():
+            return importlib.import_module(f'{package}.{name}')
     return importlib.import_module(f'worlds.{name}')
 
 
 def names():
-    return sorted(p.stem for p in (ROOT / 'worlds').glob('*.py') if p.stem != '__init__')
+    return sorted({p.stem for package in WORLD_PACKAGES
+                   for p in ROOT.joinpath(*package.split('.')).glob('*.py') if p.stem != '__init__'})
 
 
 def inside(w, controls):

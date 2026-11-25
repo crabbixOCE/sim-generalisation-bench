@@ -17,19 +17,40 @@ from simbench.core import ROOT, STORE, prompt, questions
 from simbench.scoring import array, oracle, reference, score
 
 
-def build_images():
-    with tempfile.TemporaryDirectory(prefix='simbench-build-') as directory:
+def build_image(context, filename, tag):
+    built = subprocess.run(['docker', 'build', '-q', '-f', str(ROOT / 'sandbox' / filename),
+                            '-t', tag, str(context)], capture_output=True, text=True)
+    if built.returncode:
+        raise RuntimeError(built.stdout + built.stderr)
+
+
+def build_world_image(tag='simbench-world:pilot', health_only=False):
+    with tempfile.TemporaryDirectory(prefix='simbench-world-') as directory:
         context = Path(directory)
-        for name in ['Dockerfile', 'World.Dockerfile', 'network.py', 'probe.py', 'world.py', 'run_model.py']:
+        shutil.copy(ROOT / 'sandbox/world.py', context / 'world.py')
+        if health_only:
+            for package in ('simbench', 'worlds'):
+                (context / package).mkdir()
+                shutil.copy(ROOT / package / '__init__.py', context / package)
+            shutil.copy(ROOT / 'simbench/core.py', context / 'simbench')
+        else:
+            for package in ('simbench', 'worlds'):
+                shutil.copytree(ROOT / package, context / package,
+                                ignore=shutil.ignore_patterns('__pycache__', 'viz*.py'))
+        (context / 'experiments').mkdir()
+        shutil.copy(ROOT / 'experiments/__init__.py', context / 'experiments')
+        shutil.copytree(ROOT / 'experiments/covasim', context / 'experiments/covasim',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.md', '*.csv'))
+        build_image(context, 'World.Dockerfile', tag)
+
+
+def build_images():
+    with tempfile.TemporaryDirectory(prefix='simbench-agent-') as directory:
+        context = Path(directory)
+        for name in ['network.py', 'probe.py', 'run_model.py']:
             shutil.copy(ROOT / 'sandbox' / name, context / name)
-        shutil.copytree(ROOT / 'worlds', context / 'worlds', ignore=shutil.ignore_patterns('__pycache__'))
-        shutil.copytree(ROOT / 'simbench', context / 'simbench', ignore=shutil.ignore_patterns('__pycache__'))
-        for kind, filename in [('agent', 'Dockerfile'), ('world', 'World.Dockerfile')]:
-            built = subprocess.run(['docker', 'build', '-q', '-f', str(context / filename),
-                                    '-t', f'simbench-{kind}:pilot', str(context)],
-                                   capture_output=True, text=True)
-            if built.returncode:
-                raise RuntimeError(built.stdout + built.stderr)
+        build_image(context, 'Dockerfile', 'simbench-agent:pilot')
+    build_world_image()
 
 
 def claude(cfg):
@@ -78,6 +99,11 @@ def bundle(task, w, budget, cfg, public, truth=0):
                      "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/status')"],
                      'interval': '1s', 'timeout': '2s', 'retries': 30}},
     }
+    if is_health(w):
+        # Starsim, pandas and numba need more memory, writable caches and a longer start (import + JIT).
+        services['world'].update({'mem_limit': '1536m', 'tmpfs': ['/logs:uid=1000,gid=1000,size=16m',
+                                                                  '/tmp:uid=1000,gid=1000,size=256m']})
+        services['world']['healthcheck']['retries'] = 180
     (task / 'environment/docker-compose.yaml').write_text(yaml.safe_dump({
         'services': services, 'networks': {'sealed': {'internal': True}, 'egress': {}}}))
 
@@ -99,19 +125,22 @@ async def run(w, budget, cfg, truth=0):
         agent = dict(import_path='simbench.runtime:DiscoveryCodex',
                      env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
                      kwargs={**common, 'version': '0.169.1'})
-    labour = is_labour(w)
+    labour, health = is_labour(w), is_health(w)
     if labour:
         from simbench import labour as family
         budget = int(family.CAP)
+    if health:
+        from experiments.covasim import health as family
     stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')
     dest = STORE / f'{w.__name__.split(".")[-1]}-t{truth}-b{budget}-{stamp}'
     dest.mkdir(parents=True)
-    public = family.prompt(w, cfg['timeout']) if labour else prompt(w, budget, cfg['timeout'])
+    public = (family.prompt(w, cfg['timeout']) if labour else family.prompt(w, budget, cfg['timeout']) if health
+              else prompt(w, budget, cfg['timeout']))
     (dest / 'prompt.txt').write_text(public)
     with tempfile.TemporaryDirectory(prefix='simbench-trial-') as directory:
         tmp = Path(directory)
         qfile = tmp / 'questions.json'
-        qfile.write_text(json.dumps(questions(w)))
+        qfile.write_text(json.dumps({} if health else questions(w)))
         if labour:
             # Public data goes to /app; hidden policies only reach the container after pilots close.
             (tmp / 'public').mkdir()
@@ -120,6 +149,12 @@ async def run(w, budget, cfg, truth=0):
             (tmp / 'hidden.json').write_text(json.dumps(
                 {f'q{i}': family.public(q) for i, q in enumerate(w.QUESTIONS)}))
             agent['kwargs'].update(public_dir=str(tmp / 'public'), hidden_file=str(tmp / 'hidden.json'))
+        if health:
+            # Public data goes to /app; the policy file is collected after pilots close and graded here.
+            (tmp / 'public').mkdir()
+            for name, text in family.public_files(w).items():
+                (tmp / 'public' / name).write_text(text)
+            agent['kwargs'].update(public_dir=str(tmp / 'public'), deliverable='/app/work/policy.json')
         task = tmp / 'task'
         bundle(task, w, budget, cfg, public, truth)
         job = await Job.create(JobConfig(
@@ -138,7 +173,7 @@ async def run(w, budget, cfg, truth=0):
             raise RuntimeError(detail) from None
         error = result.trial_results[0].exception_info
         timed_out = bool(error and 'timeout' in (error.exception_type + error.exception_message).lower())
-        for name in ['predictions.json', 'probes.jsonl', 'model_run.txt']:
+        for name in ['predictions.json', 'policy.json', 'probes.jsonl', 'model_run.txt']:
             matches = list((tmp / 'harbor').rglob(name))
             if matches:
                 shutil.copy(matches[0], dest / name)
@@ -146,7 +181,7 @@ async def run(w, budget, cfg, truth=0):
         (dest / 'transcript.txt').write_text('\n'.join(p.read_text() for p in transcripts))
         if error and not timed_out:
             raise RuntimeError(f'{error.exception_type}: {error.exception_message}')
-        if not (dest / 'predictions.json').exists():
+        if not health and not (dest / 'predictions.json').exists():
             detail = str(error) if error else (dest / 'transcript.txt').read_text()[-6000:]
             raise RuntimeError(f'No predictions.json collected: {detail}')
     # Scoring is slow CPU work; a thread keeps other parallel runs responsive.
@@ -159,10 +194,17 @@ def is_labour(w):
     return getattr(w, 'FAMILY', None) == 'labour'
 
 
+def is_health(w):
+    return getattr(w, 'FAMILY', None) == 'health'
+
+
 def grade(w, budget, cfg, dest, timed_out, truth=0):
     if is_labour(w):
         from simbench import labour
         return labour.grade(w, cfg, dest, timed_out)
+    if is_health(w):
+        from experiments.covasim import health
+        return health.grade(w, cfg, dest, timed_out, budget)
     probes = [json.loads(line) for line in (dest / 'probes.jsonl').read_text().splitlines()] if (dest / 'probes.jsonl').exists() else []
     ref = reference(w, max(cfg['budgets']), truth)
     scores = score(w, array(w, json.loads((dest / 'predictions.json').read_text())), ref)

@@ -34,12 +34,14 @@ class Options(CodexOptions):
     questions_file: str
     public_dir: str | None = None
     hidden_file: str | None = None
+    deliverable: str | None = None
 
 
 class ClaudeOptions(ClaudeCodeOptions):
     questions_file: str
     public_dir: str | None = None
     hidden_file: str | None = None
+    deliverable: str | None = None
 
 
 # Kill the agent's leftover processes but not the container's keep-alive (`sleep infinity`, child of init).
@@ -54,12 +56,13 @@ CLOSE = ("python3 -c \"import urllib.request as u; u.build_opener(u.ProxyHandler
 class Discovery:
     """Hand the agent its questions and collect its predictions, whichever CLI runs it."""
 
-    def __init__(self, *args, questions_file, public_dir=None, hidden_file=None, **kwargs):
+    def __init__(self, *args, questions_file, public_dir=None, hidden_file=None, deliverable=None, **kwargs):
         self.questions_file = Path(questions_file)
         self.public_dir = Path(public_dir) if public_dir else None
         self.hidden_file = Path(hidden_file) if hidden_file else None
+        self.deliverable = deliverable
         super().__init__(*args, questions_file=questions_file, public_dir=public_dir,
-                         hidden_file=hidden_file, **kwargs)
+                         hidden_file=hidden_file, deliverable=deliverable, **kwargs)
 
     @staticmethod
     def name():
@@ -76,6 +79,8 @@ class Discovery:
         finally:
             if self.hidden_file:
                 await self.grade_model(environment)
+            elif self.deliverable:
+                await self.collect(environment)
             else:
                 try:
                     await environment.download_file(
@@ -83,15 +88,29 @@ class Discovery:
                 except Exception:
                     pass  # Missing files are reported by the host alongside the transcript.
 
-    async def grade_model(self, environment):
-        """Close pilots, stop the agent's processes, then run its model on the hidden policies."""
-        log = []
+    async def close_pilots(self, environment, log):
+        """Close pilots, then stop the agent's processes so nothing changes after it finishes."""
         for command, user in [(CLOSE, 'node'), (STOP_AGENT, 'node')]:
             try:
                 result = await environment.exec(command, user=user, timeout_sec=60)
                 log.append(f'$ {command}\n{result.return_code} {result.stdout or ""}{result.stderr or ""}')
             except Exception as error:
                 log.append(f'$ {command}\n{type(error).__name__}: {error}')
+
+    async def collect(self, environment):
+        """Close pilots, stop the agent, then download its deliverable (graded on the host)."""
+        log = []
+        await self.close_pilots(environment, log)
+        try:
+            await environment.download_file(self.deliverable, self.logs_dir / Path(self.deliverable).name)
+        except Exception as error:
+            log.append(f'download {self.deliverable} failed: {type(error).__name__}: {error}')
+        (self.logs_dir / 'model_run.txt').write_text('\n'.join(log))
+
+    async def grade_model(self, environment):
+        """Close pilots, stop the agent's processes, then run its model on the hidden policies."""
+        log = []
+        await self.close_pilots(environment, log)
         await environment.upload_file(self.hidden_file, '/app/hidden.json')
         try:
             result = await environment.exec(

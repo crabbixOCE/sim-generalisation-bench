@@ -1,13 +1,13 @@
 """Private probe service. Single-threaded requests enforce the count budget."""
-import importlib
 import json
 import os
 import secrets
 from wsgiref.simple_server import make_server
 from pathlib import Path
 import numpy as np
+from simbench.core import world
 
-w = importlib.import_module('worlds.' + os.environ['WORLD'])
+w = world(os.environ['WORLD'])
 budget = int(os.environ['BUDGET'])
 used = 0
 log = Path('/logs/probes.jsonl')
@@ -23,6 +23,8 @@ def application(env, respond):
 
     if getattr(w, 'FAMILY', None) == 'labour':
         return labour_request(env, reply)
+    if getattr(w, 'FAMILY', None) == 'health':
+        return health_request(env, reply)
     if env['REQUEST_METHOD'] == 'GET':
         return reply('200 OK', {'used': used, 'remaining': budget - used})
     if used >= budget:
@@ -84,4 +86,40 @@ def labour_request(env, reply):
     return reply('200 OK', result)
 
 
-make_server('0.0.0.0', 8081, application).serve_forever()
+def health_request(env, reply):
+    """Run a participant-randomized pilot against the dollar budget."""
+    global spent, closed
+    from experiments.covasim import health
+
+    path = env.get('PATH_INFO')
+    method = env['REQUEST_METHOD']
+    status = {'spent': spent, 'remaining': budget - spent, 'cap': budget, 'closed': closed}
+    if method == 'GET' and path in ('/', '/status'):
+        return reply('200 OK', status)
+    if method == 'POST' and path == '/close':
+        closed = True
+        return reply('200 OK', {**status, 'closed': True})
+    if method != 'POST' or path != '/probe':
+        return reply('404 Not Found', {'error': 'Use GET /status or POST /probe'})
+    if closed:
+        return reply('403 Forbidden', {'error': 'Pilots are closed'})
+    try:
+        trial = health.validate_pilot(json.loads(env['wsgi.input'].read(int(env['CONTENT_LENGTH']))))
+    except (ValueError, TypeError, KeyError) as error:
+        return reply('400 Bad Request', {'error': str(error)})
+    price = health.pilot_cost(trial)
+    if spent + price > budget:
+        return reply('429 Too Many Requests', {'error': f'Pilot costs ${price:,.2f} and ${budget - spent:,.2f} remains'})
+    result = health.pilot(w.TRUTHS[0], trial, secrets.randbits(32))
+    result['spent'] = spent + price
+    with log.open('a') as stream:
+        stream.write(json.dumps(result) + '\n')
+    spent = result['spent']
+    return reply('200 OK', result)
+
+
+if __name__ == '__main__':
+    if getattr(w, 'FAMILY', None) == 'health':
+        from experiments.covasim import health
+        health.trial_catchment()  # Load the town and compile simulation routines before serving.
+    make_server('0.0.0.0', 8081, application).serve_forever()

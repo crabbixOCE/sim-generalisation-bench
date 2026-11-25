@@ -6,3 +6,13 @@ __pycache__/
 .ruff_cache/
 dist/
 
+# Local / legacy worlds and exploratory viz scripts (kept on disk, excluded from public POC repo)
+worlds/gen_*.py
+worlds/hb_*.py
+worlds/st_*.py
+worlds/lb_*.py
+worlds/commons.py
+worlds/lattice_novel.py
+worlds/network_contagion.py
+worlds/schelling*.py
+simbench/viz*.py

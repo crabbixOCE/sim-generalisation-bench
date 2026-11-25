@@ -18,14 +18,31 @@ def number(value):
 
 def result_line(s):
     return (f'{s["world"]:22} t={s.get("truth", 0)} b={s["budget"]:2} '
-            f'overall={number(s["overall"])} inside={number(s["inside"])} '
-            f'outside={number(s["outside"])} late={number(s.get("late"))} big={number(s.get("big"))} oracle={number(s["oracle"])} '
+            f'overall={number(s["overall"])} inside={number(s.get("inside"))} '
+            f'outside={number(s.get("outside"))} late={number(s.get("late"))} big={number(s.get("big"))} oracle={number(s.get("oracle"))} '
             f'model={s.get("model")} effort={s.get("effort")} run={s.get("run", "?")}'
             + (f' cost={s["cost"]:g} value={number(s["value"])} net={number(s["net"])}' if 'net' in s else ''))
 
 
 def is_labour(name):
     return getattr(world(name), 'FAMILY', None) == 'labour'
+
+
+def is_health(name):
+    return getattr(world(name), 'FAMILY', None) == 'health'
+
+
+HEALTH_WORLDS = ('cv_canonical', 'cv_perturbed', 'cv_cliff', 'cv_horizon', 'cv_rebound')
+
+
+def health_check(selected=HEALTH_WORLDS):
+    from experiments.covasim.health_check import check
+    from experiments.covasim.health_ladder_check import check_ladder
+
+    legacy = HEALTH_WORLDS[:2]
+    ladder = [world(n) for n in HEALTH_WORLDS[2:] if n in selected]
+    legacy_ok = check([world(n) for n in legacy]) if any(n in selected for n in legacy) else True
+    return (check_ladder(ladder) if ladder else True) and legacy_ok
 
 
 def main():
@@ -35,17 +52,20 @@ def main():
         p = sub.add_parser(cmd)
         p.add_argument('world', choices=names())
         p.add_argument('--truth', type=int, default=0)
-        p.add_argument('--budget', type=int, default=12)
+        p.add_argument('--budget', type=int, help='Probe count; dollars for health worlds (default: their cap)')
         if cmd == 'run':
             p.add_argument('--model')
             p.add_argument('--effort')
     sub.add_parser('check').add_argument('world', nargs='?', choices=names())
     p = sub.add_parser('pilot')
-    p.add_argument('pattern', nargs='?', default='*')
+    p.add_argument('pattern', nargs='?', default='cv_*')
     p.add_argument('--parallel', type=int)
     p.add_argument('--model')
     p.add_argument('--effort')
+    p.add_argument('--repeats', type=int, default=1, help='Runs per world, truth and budget')
     sub.add_parser('rescore')
+    p = sub.add_parser('health-check', help='Validity checks for the health (realism-paradox) worlds')
+    p.add_argument('--ladder', action='store_true', help='Check just the three perturbation ladder worlds')
     p = sub.add_parser('generate')
     p.add_argument('--hidden', type=int, default=0)
     p.add_argument('--parts', type=int, required=True)
@@ -66,8 +86,15 @@ def main():
     sub.add_parser('show').add_argument('run', help='Start of a run folder name, e.g. schelling-b12')
     args = parser.parse_args()
     cfg = config()
-    if args.command in ['task', 'run'] and not is_labour(args.world) and not 0 <= args.budget <= max(cfg['budgets']):
-        parser.error('Budget must be between zero and the largest configured budget')
+    if args.command in ['task', 'run']:
+        if args.budget is None:
+            args.budget = budgets(args.world, cfg)[-1] if is_health(args.world) else 12
+        if is_health(args.world):
+            from experiments.covasim import health
+            if not 0 <= args.budget <= health.CAP:
+                parser.error(f'Health budgets are dollars from 0 to {health.CAP:,.0f}')
+        elif not is_labour(args.world) and not 0 <= args.budget <= max(cfg['budgets']):
+            parser.error('Budget must be between zero and the largest configured budget')
     if args.command in ['task', 'run'] and not 0 <= args.truth < len(world(args.world).TRUTHS):
         parser.error('Truth index is outside this world’s TRUTHS')
     if args.command == 'task' and is_labour(args.world):
@@ -76,6 +103,14 @@ def main():
         print(labour.prompt(w, cfg['timeout']), end='')
         for name, text in labour.public_files(w).items():
             print(f'\n/app/{name}\n' + (text if len(text) < 3000 else text[:3000] + '...'))
+    elif args.command == 'task' and is_health(args.world):
+        from experiments.covasim import health
+        w = world(args.world)
+        print(health.prompt(w, args.budget, cfg['timeout']), end='')
+        for name, text in health.public_files(w).items():
+            print(f'\n/app/{name}\n' + (text if len(text) < 3000 else text[:3000] + '...'))
+    elif args.command == 'health-check':
+        raise SystemExit(0 if health_check(HEALTH_WORLDS[2:] if args.ladder else HEALTH_WORLDS) else 1)
     elif args.command == 'task':
         w = world(args.world)
         print(prompt(w, args.budget, cfg['timeout']), end='')
@@ -94,15 +129,20 @@ def main():
         print('world truth FAMILY DIALS ' + ' '.join(columns))
         for name in [args.world] if args.world else names():
             w = world(name)
-            if getattr(w, 'FAMILY', None) == 'labour':
-                continue  # check reports the labour frontier.
+            if getattr(w, 'FAMILY', None) in ('labour', 'health'):
+                continue  # check reports the labour frontier; health-check the health worlds.
             for t in range(len(w.TRUTHS)):
                 row = difficulty(w, t)
                 print(name, t, row.get('family') or 'n/a', json.dumps(row.get('dials', {}), separators=(',', ':')), ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
     elif args.command == 'check':
         print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
-        for name in [args.world] if args.world else names():
+        selected = [args.world] if args.world else names()
+        if any(is_health(n) for n in selected):
+            health_check(selected)
+        for name in selected:
             w = world(name)
+            if getattr(w, 'FAMILY', None) == 'health':
+                continue
             if getattr(w, 'FAMILY', None) == 'labour':
                 from simbench import labour
                 bad, info = labour.failures(w)
@@ -136,20 +176,24 @@ def main():
     elif args.command == 'rescore':
         from simbench.runner import grade
         count = 0
-        for path in sorted(STORE.glob('*/predictions.json')):
-            old = json.loads((path.parent / 'score.json').read_text()) if (path.parent / 'score.json').exists() else {}
+        folders = sorted({p.parent for pat in ('*/predictions.json', '*/policy.json', '*/score.json')
+                          for p in STORE.glob(pat)})
+        for folder in folders:
+            old = json.loads((folder / 'score.json').read_text()) if (folder / 'score.json').exists() else {}
             import re
-            match = re.fullmatch(r'(.+?)(?:-t(\d+))?-b(\d+)-(.+)', path.parent.name)
+            match = re.fullmatch(r'(.+?)(?:-t(\d+))?-b(\d+)-(.+)', folder.name)
             if not match:
                 continue
             name, truth, budget, _ = match.groups()
             if name not in names():
-                print(f'Skipped {path.parent.name}: world source unavailable; saved score preserved.', flush=True)
+                print(f'Skipped {folder.name}: world source unavailable; saved score preserved.', flush=True)
+                continue
+            if not is_health(name) and not (folder / 'predictions.json').exists():
                 continue
             cfg_run = {**cfg, **{k: old[k] for k in ['model', 'effort'] if k in old}}
-            s = grade(world(name), int(budget), cfg_run, path.parent, old.get('timed_out', False),
+            s = grade(world(name), int(budget), cfg_run, folder, old.get('timed_out', False),
                       old.get('truth', int(truth or 0)))
-            (path.parent / 'score.json').write_text(json.dumps(s, indent=2))
+            (folder / 'score.json').write_text(json.dumps(s, indent=2))
             print(result_line(s), flush=True)
             count += 1
         print(f'Rescored {count} runs.')
@@ -196,14 +240,15 @@ def main():
         if args.command == 'run':
             jobs = [(args.world, args.truth, budgets(args.world, cfg)[0] if is_labour(args.world) else args.budget)]
         else:
-            # Resumable: skip any world and budget already scored with this model and effort.
+            # Resumable: run each world, truth and budget until it has --repeats scores with this model and effort.
+            from collections import Counter
             done = [json.loads(p.read_text()) for p in STORE.glob('*/score.json')]
-            done = {(s['world'], s.get('truth', 0), s['budget']) for s in done
-                    if (s.get('model'), s.get('effort')) == (cfg['model'], cfg['effort'])}
+            done = Counter((s['world'], s.get('truth', 0), s['budget']) for s in done
+                           if (s.get('model'), s.get('effort')) == (cfg['model'], cfg['effort']))
             jobs = [(n, t, b) for n in names() if fnmatch.fnmatchcase(n, args.pattern)
                     for t in range(min(cfg['truths'], len(world(n).TRUTHS)))
-                    for b in budgets(n, cfg) if (n, t, b) not in done]
-            print(f'{len(done)} already scored, {len(jobs)} to run', flush=True)
+                    for b in budgets(n, cfg) for _ in range(max(0, args.repeats - done[(n, t, b)]))]
+            print(f'{sum(done.values())} already scored, {len(jobs)} to run', flush=True)
         asyncio.run(run_all(jobs, cfg, args.command == 'pilot' and args.parallel or cfg['parallel']))
 
 
@@ -211,6 +256,9 @@ def budgets(name, cfg):
     if is_labour(name):
         from simbench import labour
         return [int(labour.CAP)]
+    if is_health(name):
+        from experiments.covasim import health
+        return [0, int(health.CAP)]      # zero-experiment (prior only) and the full pilot budget
     return cfg['budgets']
 
 
@@ -239,6 +287,10 @@ def show(run):
 
 async def run_all(jobs, cfg, parallel):
     from simbench.runner import run
+
+    if any(is_health(name) for name, _, _ in jobs):
+        from experiments.covasim import health
+        health._pool()  # Fork before generating any public panels in the parent.
     out, limit = sys.stdout, asyncio.Semaphore(parallel)
 
     async def one(name, truth, budget):
