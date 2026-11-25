@@ -1,0 +1,9 @@
+model,track,include_prior,calls,incomplete_calls,uncached_input_tokens,cached_input_tokens,output_tokens,reasoning_tokens
+gpt-5.6-luna,discovery,True,630,0,413894,2176,150019,116600
+gpt-5.6-luna,oed,True,2163,62,1742957,24576,1218836,1171838
+gpt-5.6-sol,discovery,True,630,0,428171,4096,126515,90727
+gpt-5.6-sol,oed,True,2125,25,1590890,174720,1240709,1193499
+gpt-6.1-terra,discovery,True,630,0,378494,3072,44712,17768
+gpt-6.1-terra,oed,True,2100,0,1538793,26240,99025,60240
+gpt-6.2-sol,discovery,True,630,0,400225,0,62275,32589
+gpt-6.2-sol,oed,True,2100,0,1571296,1152,209727,169871

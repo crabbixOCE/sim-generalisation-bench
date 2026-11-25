@@ -1,0 +1,3 @@
+from experiments.boxinggym.dugongs import EXPERIMENT, FAMILY, TRUTHS
+
+VARIANT = "canonical"

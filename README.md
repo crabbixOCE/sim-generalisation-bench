@@ -145,58 +145,10 @@ bounded search found no world passing every filter. Measurement variation uses
 five times RMS single-run standard deviation divided by sqrt(configured probe
 replicates), at the final requested time and across all questions and times.
 
-## BoxingGym decision tasks
+## BoxingGym experiments
 
-Choose age 1 or 4 for a survey that values expected measured length. The
-[BoxingGym growth model](https://github.com/kanishkg/boxing-gym/blob/b43e38cb03d09c13efa9cf4d9bae740d51157bfd/src/boxing_gym/envs/dugongs.py)
-is the canonical world. The reflected world evaluates that same curve at
-`5 - age`. The late-drop variant reduces mean lengths from age 2 to age 4,
-and the young-cohort variant raises mean lengths locally around age 1.
-The two new shifts each have a peak size of twice the canonical age-1 to
-age-4 gap for that hidden draw. All four versions share five screened
-hidden draws and the same sampling noise at each public age and replicate
-index. The five `--truth` indices are paired across worlds.
-
-`probe '{"age": 1, "n": 3}'` measures three animals at age 1 and charges
-0.002 meter-equivalent per animal. An episode can offer 0–8 measurements.
-The raw score is expected measured length of the selected age minus the
-total measurement cost. The normalized score gives 1 to the best choice
-with no spending and 0 to the worse choice with no spending.
-
-```sh
-uv run simbench check dugongs_canonical
-uv run simbench check dugongs_late_loss
-uv run simbench run dugongs_canonical --truth 0 --budget 0 --model openai/gpt-6.1-terra --effort high
-uv run simbench run dugongs_perturbed --truth 0 --budget 8 --model openai/gpt-6.1-terra --effort high
-```
-
-`check` reports the privileged score, the textbook choice of age 4, the
-Gaussian sign-detection probability for one observation per arm and for
-splitting the full cap, and the fixed-design score on each saved noise tape.
-
-The other BoxingGym adaptations have three paired seeds each. Their
-prompts, action spaces and query budgets match across worlds. The costs
-model information gathering and the score is decision value minus cost.
-
-| World prefix | Decision | Perturbation | Paid cap | Cost per observation |
-| --- | --- | --- | ---: | ---: |
-| `discount` | 28- or 42-day payment offer | Reflect the discounted value around the 35-day offer to represent a delay-linked credit | 24 | 0.00065 |
-| `survival` | Which registry group to review for five-year mortality | Reverse the metastasis coefficient and recenter the log-rate, exchanging both groups' complete probability curves | 48 | 0.00033 |
-| `location` | Higher-intensity receiver site | Move the single beacon 3 units from its nominal region along the x axis, with the original sensor kernel | 16 | 0.001 |
-| `death_process` | Inspection time with more failed sensors | Add an independent restart process from time 0.5, leaving the original failure hazard | 100 | 0.00016 |
-
-Use `_canonical` or `_perturbed` with each prefix. Survival measures
-independent synthetic records, and Death Process uses a sensor-failure setting
-with the original binomial model in the canonical condition. The binomial
-checks compute exact sign-detection probabilities with half credit for ties.
-The location and Dugongs checks use Gaussian power, approximating the
-folded measurement noise in Dugongs.
-
-```sh
-uv run simbench task discount_perturbed --budget 24
-uv run simbench check discount_perturbed
-uv run simbench run discount_perturbed --truth 0 --budget 24 --model openai/gpt-6.1-terra --effort high
-```
+The native prediction sweep and paid-decision pilots are archived with their
+[worlds, reproduction commands, and results](experiments/boxinggym/README.md).
 
 ## Labour family: minimum-wage policy (`lb_*`)
 

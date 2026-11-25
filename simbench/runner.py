@@ -24,6 +24,8 @@ def build_images(image_tag='pilot'):
             shutil.copy(ROOT / 'sandbox' / name, context / name)
         shutil.copytree(ROOT / 'worlds', context / 'worlds', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(ROOT / 'simbench', context / 'simbench', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(ROOT / 'experiments', context / 'experiments',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.md', '*.csv'))
         for kind, filename in [('agent', 'Dockerfile'), ('world', 'World.Dockerfile')]:
             built = subprocess.run(['docker', 'build', '-q', '-f', str(context / filename),
                                     '-t', f'simbench-{kind}:{image_tag}', str(context)],

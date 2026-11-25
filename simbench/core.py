@@ -3,6 +3,7 @@ import importlib
 import json
 import tomllib
 from pathlib import Path
+from worlds import __path__ as world_paths
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path.home() / '.local/share/simbench/pilot'
@@ -17,7 +18,8 @@ def world(name):
 
 
 def names():
-    return sorted(p.stem for p in (ROOT / 'worlds').glob('*.py') if p.stem != '__init__')
+    return sorted({path.stem for directory in world_paths for path in Path(directory).glob('*.py')
+                   if path.stem != '__init__'})
 
 
 def inside(w, controls):
