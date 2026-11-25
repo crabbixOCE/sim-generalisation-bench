@@ -101,7 +101,7 @@ async def run(w, budget, cfg, truth=0):
                      env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
                      kwargs={**common, 'version': '0.169.1'})
     labour = is_labour(w)
-    dugongs = getattr(w, 'FAMILY', None) == 'dugongs'
+    experiment = getattr(w, 'EXPERIMENT', None)
     if labour:
         from simbench import labour as family
         budget = int(family.CAP)
@@ -110,18 +110,17 @@ async def run(w, budget, cfg, truth=0):
     dest.mkdir(parents=True)
     if labour:
         public = family.prompt(w, cfg['timeout'])
-    elif dugongs:
-        from simbench.dugongs import CAP, prompt as dugongs_prompt
-        if not 0 <= budget <= CAP:
-            raise ValueError(f'Dugongs budget must be between 0 and {CAP}')
-        public = dugongs_prompt(budget, cfg['timeout'])
+    elif experiment is not None:
+        if not 0 <= budget <= experiment.cap:
+            raise ValueError(f'Budget must be between 0 and {experiment.cap}')
+        public = experiment.prompt(budget, cfg['timeout'])
     else:
         public = prompt(w, budget, cfg['timeout'])
     (dest / 'prompt.txt').write_text(public)
     with tempfile.TemporaryDirectory(prefix='simbench-trial-') as directory:
         tmp = Path(directory)
         qfile = tmp / 'questions.json'
-        qfile.write_text(json.dumps({} if dugongs else questions(w)))
+        qfile.write_text(json.dumps({} if experiment is not None else questions(w)))
         if labour:
             # Public data goes to /app; hidden policies only reach the container after pilots close.
             (tmp / 'public').mkdir()
@@ -173,9 +172,9 @@ def grade(w, budget, cfg, dest, timed_out, truth=0):
     if is_labour(w):
         from simbench import labour
         return labour.grade(w, cfg, dest, timed_out)
-    if getattr(w, 'FAMILY', None) == 'dugongs':
-        from simbench import dugongs
-        return dugongs.grade(w, budget, cfg, dest, timed_out, truth)
+    if hasattr(w, 'EXPERIMENT'):
+        from simbench import decisions
+        return decisions.grade(w, budget, cfg, dest, timed_out, truth)
     probes = [json.loads(line) for line in (dest / 'probes.jsonl').read_text().splitlines()] if (dest / 'probes.jsonl').exists() else []
     ref = reference(w, max(cfg['budgets']), truth)
     scores = score(w, array(w, json.loads((dest / 'predictions.json').read_text())), ref)

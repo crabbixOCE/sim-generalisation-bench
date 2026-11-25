@@ -19,7 +19,7 @@ def number(value):
 def result_line(s):
     if 'measurements' in s:
         return (f'{s["world"]:22} t={s["truth"]} b={s["budget"]:2} '
-                f'age={s["age"]} correct={s["correct"]} score={s["overall"]:.3f} '
+                f'choice={s.get("choice", s.get("age"))} correct={s["correct"]} score={s["overall"]:.3f} '
                 f'value={s["value"]:.4f} measurements={s["measurements"]} cost={s["cost"]:.3f} '
                 f'model={s["model"]} effort={s["effort"]} run={s["run"]}')
     return (f'{s["world"]:22} t={s.get("truth", 0)} b={s["budget"]:2} '
@@ -82,13 +82,13 @@ def main():
         print(labour.prompt(w, cfg['timeout']), end='')
         for name, text in labour.public_files(w).items():
             print(f'\n/app/{name}\n' + (text if len(text) < 3000 else text[:3000] + '...'))
-    elif args.command == 'task' and family(args.world) == 'dugongs':
-        from simbench import dugongs
-        print(dugongs.prompt(args.budget, cfg['timeout']), end='')
     elif args.command == 'task':
         w = world(args.world)
-        print(prompt(w, args.budget, cfg['timeout']), end='')
-        print('\n/app/questions.json\n' + json.dumps(questions(w), indent=2))
+        if hasattr(w, 'EXPERIMENT'):
+            print(w.EXPERIMENT.prompt(args.budget, cfg['timeout']), end='')
+        else:
+            print(prompt(w, args.budget, cfg['timeout']), end='')
+            print('\n/app/questions.json\n' + json.dumps(questions(w), indent=2))
     elif args.command == 'generate':
         from simbench.generate import generate
         generate(args.parts, args.count, args.seed, args.attempts, args.hidden)
@@ -103,19 +103,19 @@ def main():
         print('world truth FAMILY DIALS ' + ' '.join(columns))
         for name in [args.world] if args.world else names():
             w = world(name)
-            if getattr(w, 'FAMILY', None) in ('labour', 'dugongs'):
+            if getattr(w, 'FAMILY', None) == 'labour' or hasattr(w, 'EXPERIMENT'):
                 continue  # These decision tasks have their own checks.
             for t in range(len(w.TRUTHS)):
                 row = difficulty(w, t)
                 print(name, t, row.get('family') or 'n/a', json.dumps(row.get('dials', {}), separators=(',', ':')), ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
     elif args.command == 'check':
-        if not args.world or family(args.world) != 'dugongs':
+        if not args.world or not hasattr(world(args.world), 'EXPERIMENT'):
             print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
         for name in [args.world] if args.world else names():
             w = world(name)
-            if getattr(w, 'FAMILY', None) == 'dugongs':
-                from simbench import dugongs
-                dugongs.check(w)
+            if hasattr(w, 'EXPERIMENT'):
+                from simbench import decisions
+                decisions.check(w)
                 continue
             if getattr(w, 'FAMILY', None) == 'labour':
                 from simbench import labour
@@ -235,9 +235,9 @@ def budgets(name, cfg):
     if family(name) == 'labour':
         from simbench import labour
         return [int(labour.CAP)]
-    if family(name) == 'dugongs':
-        from simbench.dugongs import CAP
-        return [0, CAP]
+    experiment = getattr(world(name), 'EXPERIMENT', None)
+    if experiment is not None:
+        return [0, experiment.cap]
     return cfg['budgets']
 
 

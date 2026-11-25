@@ -1,3 +1,3 @@
-from simbench.dugongs import FAMILY, TRUTHS
+from simbench.dugongs import EXPERIMENT, FAMILY, TRUTHS
 
-REFLECTED = False
+VARIANT = "canonical"

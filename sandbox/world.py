@@ -11,7 +11,8 @@ import numpy as np
 w = importlib.import_module('worlds.' + os.environ['WORLD'])
 budget = int(os.environ['BUDGET'])
 used = 0
-age_counts = defaultdict(int)
+design_counts = defaultdict(int)
+experiment = getattr(w, 'EXPERIMENT', None)
 log = Path('/logs/probes.jsonl')
 log.touch()
 
@@ -25,8 +26,8 @@ def application(env, respond):
 
     if getattr(w, 'FAMILY', None) == 'labour':
         return labour_request(env, reply)
-    if getattr(w, 'FAMILY', None) == 'dugongs':
-        return dugongs_request(env, reply)
+    if experiment is not None:
+        return experiment_request(env, reply)
     if env['REQUEST_METHOD'] == 'GET':
         return reply('200 OK', {'used': used, 'remaining': budget - used})
     if used >= budget:
@@ -61,14 +62,12 @@ def application(env, respond):
 spent, closed = 0., False
 
 
-def dugongs_request(env, reply):
+def experiment_request(env, reply):
     global used
-    from simbench import dugongs
-
     if env['REQUEST_METHOD'] == 'GET':
-        return reply('200 OK', {'used': used, 'remaining': budget - used, 'spent': used * dugongs.PRICE})
+        return reply('200 OK', {'used': used, 'remaining': budget - used, 'spent': used * experiment.price})
     try:
-        age, n = dugongs.validate_sample(
+        design, n = experiment.validate_sample(
             json.loads(env['wsgi.input'].read(int(env.get('CONTENT_LENGTH') or 0))))
     except (ValueError, TypeError) as error:
         return reply('400 Bad Request', {'error': str(error)})
@@ -76,12 +75,11 @@ def dugongs_request(env, reply):
         return reply('429 Too Many Requests', {'error': 'Insufficient measurements remaining',
                                               'remaining': budget - used})
     seed = w.TRUTHS[int(os.environ['TRUTH'])]
-    lengths = dugongs.sample(seed, age, age_counts[age], n, w.REFLECTED)
-    result = {'age': age, 'n': n, 'lengths_m': lengths,
-              'spent': (used + n) * dugongs.PRICE, 'remaining': budget - used - n}
+    result = experiment.observe(seed, w.VARIANT, design, design_counts[design], n)
+    result.update(spent=(used + n) * experiment.price, remaining=budget - used - n)
     with log.open('a') as stream:
         stream.write(json.dumps(result) + '\n')
-    age_counts[age] += n
+    design_counts[design] += n
     used += n
     return reply('200 OK', result)
 
