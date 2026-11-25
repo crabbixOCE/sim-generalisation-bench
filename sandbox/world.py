@@ -1,4 +1,5 @@
-"""Private probe service. Single-threaded requests enforce the count budget."""
+"""Private probe service. Single-threaded requests enforce experiment budgets."""
+from collections import defaultdict
 import importlib
 import json
 import os
@@ -10,6 +11,7 @@ import numpy as np
 w = importlib.import_module('worlds.' + os.environ['WORLD'])
 budget = int(os.environ['BUDGET'])
 used = 0
+age_counts = defaultdict(int)
 log = Path('/logs/probes.jsonl')
 log.touch()
 
@@ -23,6 +25,8 @@ def application(env, respond):
 
     if getattr(w, 'FAMILY', None) == 'labour':
         return labour_request(env, reply)
+    if getattr(w, 'FAMILY', None) == 'dugongs':
+        return dugongs_request(env, reply)
     if env['REQUEST_METHOD'] == 'GET':
         return reply('200 OK', {'used': used, 'remaining': budget - used})
     if used >= budget:
@@ -55,6 +59,31 @@ def application(env, respond):
 
 
 spent, closed = 0., False
+
+
+def dugongs_request(env, reply):
+    global used
+    from simbench import dugongs
+
+    if env['REQUEST_METHOD'] == 'GET':
+        return reply('200 OK', {'used': used, 'remaining': budget - used, 'spent': used * dugongs.PRICE})
+    try:
+        age, n = dugongs.validate_sample(
+            json.loads(env['wsgi.input'].read(int(env.get('CONTENT_LENGTH') or 0))))
+    except (ValueError, TypeError) as error:
+        return reply('400 Bad Request', {'error': str(error)})
+    if n > budget - used:
+        return reply('429 Too Many Requests', {'error': 'Insufficient measurements remaining',
+                                              'remaining': budget - used})
+    seed = w.TRUTHS[int(os.environ['TRUTH'])]
+    lengths = dugongs.sample(seed, age, age_counts[age], n, w.REFLECTED)
+    result = {'age': age, 'n': n, 'lengths_m': lengths,
+              'spent': (used + n) * dugongs.PRICE, 'remaining': budget - used - n}
+    with log.open('a') as stream:
+        stream.write(json.dumps(result) + '\n')
+    age_counts[age] += n
+    used += n
+    return reply('200 OK', result)
 
 
 def labour_request(env, reply):

@@ -17,7 +17,7 @@ from simbench.core import ROOT, STORE, prompt, questions
 from simbench.scoring import array, oracle, reference, score
 
 
-def build_images():
+def build_images(image_tag='pilot'):
     with tempfile.TemporaryDirectory(prefix='simbench-build-') as directory:
         context = Path(directory)
         for name in ['Dockerfile', 'World.Dockerfile', 'network.py', 'probe.py', 'world.py', 'run_model.py']:
@@ -26,7 +26,7 @@ def build_images():
         shutil.copytree(ROOT / 'simbench', context / 'simbench', ignore=shutil.ignore_patterns('__pycache__'))
         for kind, filename in [('agent', 'Dockerfile'), ('world', 'World.Dockerfile')]:
             built = subprocess.run(['docker', 'build', '-q', '-f', str(context / filename),
-                                    '-t', f'simbench-{kind}:pilot', str(context)],
+                                    '-t', f'simbench-{kind}:{image_tag}', str(context)],
                                    capture_output=True, text=True)
             if built.returncode:
                 raise RuntimeError(built.stdout + built.stderr)
@@ -49,7 +49,8 @@ def bundle(task, w, budget, cfg, public, truth=0):
     (task / 'tests').mkdir()
     (task / 'tests/test.sh').write_text('#!/bin/sh\nexit 0\n')
     (task / 'instruction.md').write_text(public)
-    image = 'simbench-agent-claude:pilot' if claude(cfg) else 'simbench-agent:pilot'
+    image_tag = cfg.get('image_tag', 'pilot')
+    image = 'simbench-agent-claude:pilot' if claude(cfg) else f'simbench-agent:{image_tag}'
     hosts = ['api.anthropic.com'] if claude(cfg) else cfg['allowed_hosts']
     (task / 'task.toml').write_text(toml.dumps({
         'agent': {'timeout_sec': cfg['timeout'], 'user': 'node'},
@@ -66,10 +67,10 @@ def bundle(task, w, budget, cfg, public, truth=0):
                                 'world': {'condition': 'service_healthy'}},
                  'environment': {'HTTPS_PROXY': 'http://proxy:8080', 'HTTP_PROXY': 'http://proxy:8080',
                                  'ALL_PROXY': 'http://proxy:8080', 'NO_PROXY': 'localhost,127.0.0.1,world'}},
-        'proxy': {**secure, 'image': 'simbench-agent:pilot', 'networks': ['sealed', 'egress'],
+        'proxy': {**secure, 'image': f'simbench-agent:{image_tag}', 'networks': ['sealed', 'egress'],
                   'command': ['python3', '-I', '/opt/simbench/network.py', 'proxy'],
                   'environment': {'SIMBENCH_ALLOWED_HOSTS': json.dumps(hosts)}},
-        'world': {**secure, 'image': 'simbench-world:pilot', 'networks': ['sealed'], 'read_only': True,
+        'world': {**secure, 'image': f'simbench-world:{image_tag}', 'networks': ['sealed'], 'read_only': True,
                   'tmpfs': ['/logs:uid=1000,gid=1000,size=16m', '/tmp:size=16m'],
                   'mem_limit': '512m', 'cpus': 1,
                   'environment': {'WORLD': w.__name__.split('.')[-1], 'BUDGET': str(budget),
@@ -100,18 +101,27 @@ async def run(w, budget, cfg, truth=0):
                      env={'CODEX_AUTH_JSON_PATH': str(auth), 'CODEX_FORCE_AUTH_JSON': 'true'},
                      kwargs={**common, 'version': '0.169.1'})
     labour = is_labour(w)
+    dugongs = getattr(w, 'FAMILY', None) == 'dugongs'
     if labour:
         from simbench import labour as family
         budget = int(family.CAP)
     stamp = datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')
     dest = STORE / f'{w.__name__.split(".")[-1]}-t{truth}-b{budget}-{stamp}'
     dest.mkdir(parents=True)
-    public = family.prompt(w, cfg['timeout']) if labour else prompt(w, budget, cfg['timeout'])
+    if labour:
+        public = family.prompt(w, cfg['timeout'])
+    elif dugongs:
+        from simbench.dugongs import CAP, prompt as dugongs_prompt
+        if not 0 <= budget <= CAP:
+            raise ValueError(f'Dugongs budget must be between 0 and {CAP}')
+        public = dugongs_prompt(budget, cfg['timeout'])
+    else:
+        public = prompt(w, budget, cfg['timeout'])
     (dest / 'prompt.txt').write_text(public)
     with tempfile.TemporaryDirectory(prefix='simbench-trial-') as directory:
         tmp = Path(directory)
         qfile = tmp / 'questions.json'
-        qfile.write_text(json.dumps(questions(w)))
+        qfile.write_text(json.dumps({} if dugongs else questions(w)))
         if labour:
             # Public data goes to /app; hidden policies only reach the container after pilots close.
             (tmp / 'public').mkdir()
@@ -163,6 +173,9 @@ def grade(w, budget, cfg, dest, timed_out, truth=0):
     if is_labour(w):
         from simbench import labour
         return labour.grade(w, cfg, dest, timed_out)
+    if getattr(w, 'FAMILY', None) == 'dugongs':
+        from simbench import dugongs
+        return dugongs.grade(w, budget, cfg, dest, timed_out, truth)
     probes = [json.loads(line) for line in (dest / 'probes.jsonl').read_text().splitlines()] if (dest / 'probes.jsonl').exists() else []
     ref = reference(w, max(cfg['budgets']), truth)
     scores = score(w, array(w, json.loads((dest / 'predictions.json').read_text())), ref)

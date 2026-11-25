@@ -145,6 +145,32 @@ bounded search found no world passing every filter. Measurement variation uses
 five times RMS single-run standard deviation divided by sqrt(configured probe
 replicates), at the final requested time and across all questions and times.
 
+## BoxingGym Dugongs decision POC
+
+Choose age 1 or 4 for a survey that values expected measured length. The
+[BoxingGym growth model](https://github.com/kanishkg/boxing-gym/blob/b43e38cb03d09c13efa9cf4d9bae740d51157bfd/src/boxing_gym/envs/dugongs.py)
+is the canonical world. The perturbed world evaluates that same curve at
+`5 - age`. Both worlds share five screened hidden draws and the same
+sampling noise at each public age and replicate index. The five `--truth`
+indices are paired across worlds.
+
+`probe '{"age": 1, "n": 3}'` measures three animals at age 1 and charges
+0.002 meter-equivalent per animal. An episode can offer 0–8 measurements.
+The raw score is expected measured length of the selected age minus the
+total measurement cost. The normalized score gives 1 to the best choice
+with no spending and 0 to the worse choice with no spending.
+
+```sh
+uv run simbench check dugongs_canonical
+uv run simbench check dugongs_perturbed
+uv run simbench run dugongs_canonical --truth 0 --budget 0 --model openai/gpt-6.1-terra --effort high
+uv run simbench run dugongs_perturbed --truth 0 --budget 8 --model openai/gpt-6.1-terra --effort high
+```
+
+`check` reports the privileged score, the textbook choice of age 4, the
+Gaussian sign-detection probability for 1, 3 and 4 measurements per arm,
+and the score of the fixed four-per-arm rule on each saved noise tape.
+
 ## Labour family: minimum-wage policy (`lb_*`)
 
 A different task shape: build a model from observational data plus costly experiments, and

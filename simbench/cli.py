@@ -17,6 +17,11 @@ def number(value):
 
 
 def result_line(s):
+    if 'measurements' in s:
+        return (f'{s["world"]:22} t={s["truth"]} b={s["budget"]:2} '
+                f'age={s["age"]} correct={s["correct"]} score={s["overall"]:.3f} '
+                f'value={s["value"]:.4f} measurements={s["measurements"]} cost={s["cost"]:.3f} '
+                f'model={s["model"]} effort={s["effort"]} run={s["run"]}')
     return (f'{s["world"]:22} t={s.get("truth", 0)} b={s["budget"]:2} '
             f'overall={number(s["overall"])} inside={number(s["inside"])} '
             f'outside={number(s["outside"])} late={number(s.get("late"))} big={number(s.get("big"))} oracle={number(s["oracle"])} '
@@ -24,8 +29,8 @@ def result_line(s):
             + (f' cost={s["cost"]:g} value={number(s["value"])} net={number(s["net"])}' if 'net' in s else ''))
 
 
-def is_labour(name):
-    return getattr(world(name), 'FAMILY', None) == 'labour'
+def family(name):
+    return getattr(world(name), 'FAMILY', None)
 
 
 def main():
@@ -66,16 +71,20 @@ def main():
     sub.add_parser('show').add_argument('run', help='Start of a run folder name, e.g. schelling-b12')
     args = parser.parse_args()
     cfg = config()
-    if args.command in ['task', 'run'] and not is_labour(args.world) and not 0 <= args.budget <= max(cfg['budgets']):
-        parser.error('Budget must be between zero and the largest configured budget')
+    if (args.command in ['task', 'run'] and family(args.world) != 'labour'
+            and not 0 <= args.budget <= max(budgets(args.world, cfg))):
+        parser.error('Budget must be between zero and the largest budget for this world')
     if args.command in ['task', 'run'] and not 0 <= args.truth < len(world(args.world).TRUTHS):
         parser.error('Truth index is outside this world’s TRUTHS')
-    if args.command == 'task' and is_labour(args.world):
+    if args.command == 'task' and family(args.world) == 'labour':
         from simbench import labour
         w = world(args.world)
         print(labour.prompt(w, cfg['timeout']), end='')
         for name, text in labour.public_files(w).items():
             print(f'\n/app/{name}\n' + (text if len(text) < 3000 else text[:3000] + '...'))
+    elif args.command == 'task' and family(args.world) == 'dugongs':
+        from simbench import dugongs
+        print(dugongs.prompt(args.budget, cfg['timeout']), end='')
     elif args.command == 'task':
         w = world(args.world)
         print(prompt(w, args.budget, cfg['timeout']), end='')
@@ -94,15 +103,20 @@ def main():
         print('world truth FAMILY DIALS ' + ' '.join(columns))
         for name in [args.world] if args.world else names():
             w = world(name)
-            if getattr(w, 'FAMILY', None) == 'labour':
-                continue  # check reports the labour frontier.
+            if getattr(w, 'FAMILY', None) in ('labour', 'dugongs'):
+                continue  # These decision tasks have their own checks.
             for t in range(len(w.TRUTHS)):
                 row = difficulty(w, t)
                 print(name, t, row.get('family') or 'n/a', json.dumps(row.get('dials', {}), separators=(',', ':')), ' '.join('>12' if k == 'probes_needed' and row[k] == 13 else number(row[k]) for k in columns), flush=True)
     elif args.command == 'check':
-        print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
+        if not args.world or family(args.world) != 'dugongs':
+            print('world                   truth floor baseline oracle(0) oracle(bank) curve(out) skill(overall/inside/outside/late/big) valid')
         for name in [args.world] if args.world else names():
             w = world(name)
+            if getattr(w, 'FAMILY', None) == 'dugongs':
+                from simbench import dugongs
+                dugongs.check(w)
+                continue
             if getattr(w, 'FAMILY', None) == 'labour':
                 from simbench import labour
                 bad, info = labour.failures(w)
@@ -160,13 +174,17 @@ def main():
         show(matches[0])
     elif args.command == 'results':
         groups = defaultdict(list)
+        decisions = defaultdict(list)
         all_rows = []
         for path in sorted(STORE.glob('*/score.json')):
             s = json.loads(path.read_text())
             s['run'] = path.parent.name
-            all_rows.append(s)
             w = world(s['world']) if s['world'] in names() else None
             print(result_line(s) + (f' FAMILY={w.FAMILY} DIALS={getattr(w, 'DIALS', {})}' if hasattr(w, 'FAMILY') else ''))
+            if 'measurements' in s:
+                decisions[(s['model'], s['world'], s['budget'])].append(s)
+                continue
+            all_rows.append(s)
             parts = getattr(world(s['world']), 'PARTS', 0) if s['world'] in names() else None
             groups[(s.get('model'), parts, s['budget'])].append(s)
         print('Mean skill by model, parts (hand-written = 0), budget:')
@@ -174,6 +192,12 @@ def main():
             means = [number(float(np.mean(v))) if (v := [s[k] for s in rows if s.get(k) is not None]) else 'n/a'
                      for k in ['overall', 'inside', 'outside', 'late', 'big']]
             print(f'{model} parts={parts} b={budget} overall={means[0]} inside={means[1]} outside={means[2]} late={means[3]} big={means[4]}')
+        for (model, name, budget), rows in sorted(decisions.items()):
+            mean_score = np.mean([s['overall'] for s in rows])
+            mean_cost = np.mean([s['cost'] for s in rows])
+            correct = sum(s['correct'] for s in rows)
+            print(f'{model} {name} b={budget} mean_score={mean_score:.3f} '
+                  f'mean_cost={mean_cost:.3f} correct={correct}/{len(rows)}')
 
         levels = defaultdict(list)
         for s in all_rows:
@@ -194,7 +218,7 @@ def main():
         if claude(cfg):
             build_claude_image()
         if args.command == 'run':
-            jobs = [(args.world, args.truth, budgets(args.world, cfg)[0] if is_labour(args.world) else args.budget)]
+            jobs = [(args.world, args.truth, budgets(args.world, cfg)[0] if family(args.world) == 'labour' else args.budget)]
         else:
             # Resumable: skip any world and budget already scored with this model and effort.
             done = [json.loads(p.read_text()) for p in STORE.glob('*/score.json')]
@@ -208,9 +232,12 @@ def main():
 
 
 def budgets(name, cfg):
-    if is_labour(name):
+    if family(name) == 'labour':
         from simbench import labour
         return [int(labour.CAP)]
+    if family(name) == 'dugongs':
+        from simbench.dugongs import CAP
+        return [0, CAP]
     return cfg['budgets']
 
 
