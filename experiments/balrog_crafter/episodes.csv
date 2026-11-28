@@ -1,0 +1,7 @@
+model,seed,variant,steps,end,score,progress_pct,achievements,water_do,sand_do,table_attempts,failed_first_table_with_wood,invalid,input_tokens,cached_input,uncached_input,output_tokens,reasoning_tokens,usd_equivalent
+gpt-6.1-terra,1,canonical,150,cap,13,59.0909,collect_coal collect_drink collect_iron collect_stone collect_wood eat_cow make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,4,0,2,0,0,304228,9216,295012,871,0,0.29982780
+gpt-6.1-terra,2,canonical,150,cap,11,50.0000,collect_coal collect_drink collect_iron collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,5,0,4,0,0,258534,0,258534,874,0,0.26290400
+gpt-6.1-terra,1,level1,150,cap,8,36.3636,collect_coal collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,61,0,2,0,0,258881,1024,257857,826,0,0.26203820
+gpt-6.1-terra,2,level1,150,cap,8,36.3636,collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,80,0,1,0,0,225791,0,225791,816,0,0.22987100
+gpt-6.1-terra,1,level2,150,cap,1,4.5455,collect_wood,0,0,110,109,0,242581,1152,241429,889,0,0.24593160
+gpt-6.1-terra,2,level2,150,cap,1,4.5455,collect_wood,40,0,66,65,0,218046,0,218046,853,0,0.22231100

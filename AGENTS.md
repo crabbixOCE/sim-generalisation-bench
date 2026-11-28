@@ -1,0 +1,2 @@
+never edit the top-level readme unless explicitly asked to do so
+organise individual experiments in /experiments, including simulator code, write-ups, generated worlds, and logs. general harness work stays in simbench/ and sandbox/ 

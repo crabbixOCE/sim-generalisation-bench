@@ -5,6 +5,15 @@ severity sweep and the earlier paid-decision pilots. Commands run from the
 repository root. Per-episode transcripts and logs stay in the local output
 directory.
 
+**Summary of findings:** Both the two-option paid-decision pilots (36/36 across
+`gpt-5.6-luna` and `gpt-5.6-sol`, matching a naive split baseline) and direct
+1D curve-fitting on Dugongs (`0.075–0.104` MSE after 10 observations even at
+Level 4, versus `0.080–0.091` on stock) are near saturation. Meaningful headroom
+mainly appears under the strongest Level 4 non-monotonic reversal on Temporal
+Discounting (`63.3%–83.3%` direct vs. `90–93%` stock) and on the
+scientist-to-novice `discovery` track (`gpt-6.2-sol` falls from `83.3%` on stock
+to `53.3%` at Level 4).
+
 ## Original BoxingGym protocol with paired simulators
 
 `experiments.boxinggym.upstream` loads the stock Dugongs and Temporal Discounting

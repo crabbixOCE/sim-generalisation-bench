@@ -1,0 +1,7 @@
+model,seed,variant,steps,end,score,progress_pct,achievements,water_do,sand_do,table_attempts,failed_first_table_with_wood,invalid,input_tokens,cached_input,uncached_input,output_tokens,reasoning_tokens,usd_equivalent
+gpt-6.1-terra,1,canonical,32,interrupted,6,27.2727,collect_stone collect_wood make_wood_pickaxe make_wood_sword place_stone place_table,0,0,1,0,0,44703,0,44703,187,0,0.04563800
+gpt-6.1-terra,2,canonical,33,interrupted,7,31.8182,collect_drink collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe make_wood_sword place_table,1,0,1,0,0,43978,0,43978,194,0,0.04494800
+gpt-6.1-terra,1,level1,33,interrupted,6,27.2727,collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe make_wood_sword place_table,0,0,2,0,0,47528,0,47528,196,0,0.04850800
+gpt-6.1-terra,2,level1,36,interrupted,7,31.8182,collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe make_wood_sword place_stone place_table,0,0,2,0,0,48682,0,48682,211,0,0.04973700
+gpt-6.1-terra,1,level2,33,interrupted,1,4.5455,collect_wood,0,0,18,18,0,43517,0,43517,193,0,0.04448200
+gpt-6.1-terra,2,level2,33,interrupted,1,4.5455,collect_wood,0,0,15,15,0,40485,0,40485,193,0,0.04145000

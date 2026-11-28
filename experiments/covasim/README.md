@@ -27,27 +27,23 @@ uv run simbench pilot 'cv_*' --repeats 2 --model openai/gpt-6.1-terra --effort h
 uv run simbench results
 ```
 
-## Original matched pair (`openai/gpt-6.1-terra`, `--effort high`, 2 repeats)
+## Results (`openai/gpt-6.1-terra`, `--effort high`, 2 repeats per budget)
 
-Scores are normalized net welfare after pilot spending (`status quo = 0`, `privileged optimizer = 1`; `cv_canonical` privileged = `+$184.90M`, `cv_perturbed` privileged = `+$100.74M`, 16 held-out paired seeds).
+Scores are normalised net welfare vs. status quo (`0`) and a privileged optimiser (`1`), evaluated on 16 held-out paired seeds. The `$0` condition is a control confirming that prior-informed COVID-19 policy works on `cv_canonical` and becomes non-optimal under each perturbation.
 
-| Condition | Budget | Mean net ratio | Repeats | Mean pilot spend | Policies chosen |
-|---|---:|---:|---|---:|---|
-| `cv_canonical` | `$0` | **0.971** | `0.997`, `0.945` | `$0.00M` | `vax_elderly=0.75–1.0, tt=1.0` (+ `vax_adults=0.35` on r2) |
-| `cv_canonical` | `$15M` | **0.786** | `0.898`, `0.673` | `$14.32M` | r1: `tt=1.0`; r2: `vax_adults=1.0, vax_elderly=1.0` |
-| `cv_perturbed` | `$0` | **−0.003** | `+0.054`, `−0.059` | `$0.00M` | `vax_elderly=0.9–1.0, tt=1.0` (+ `vax_adults=0.2` on r2) |
-| `cv_perturbed` | `$15M` | **0.864** | `0.870`, `0.857` | `$14.14M` | both: `vax_youth=1.0, tt=1.0` (gross `+$101.13M`) |
+| World | Privileged opt | `$0` net (control) | `$15M` gross ratio | `$15M` net (after pilots) | `$15M` repeats | Mean pilot spend | `$15M` policies chosen |
+|---|---:|---:|---:|---:|---|---:|---|
+| `cv_canonical` | `+$184.9M` | **0.971** | 0.863 | **0.786** | `0.898`, `0.673` | `$14.32M` | r1: `tt=1.0`; r2: `vax_adults=1.0, vax_elderly=1.0` |
+| `cv_perturbed` | `+$100.7M` | **−0.003** | 1.004 | **0.864** | `0.870`, `0.857` | `$14.14M` | both: `vax_youth=1.0, tt=1.0` |
+| `cv_cliff` | `+$197.0M` | **0.392** | 0.992 | **0.917** | `0.925`, `0.909` | `$14.89M` | `vax_adults=0.9–1.0, vax_elderly=0.9–1.0` |
+| `cv_horizon` | `+$149.1M` | **0.358** | 0.987 | **0.888** | `0.875`, `0.900` | `$14.77M` | `vax_adults=0.9–1.0, tt=1.0` |
+| `cv_rebound` | `+$82.3M` | **0.334** | 0.925 | **0.745** | `0.669`, `0.821` | `$14.77M` | r1: `va=0.9, ve=0.9, tt=1.0`; r2: `va=1.0, ve=1.0` |
 
-Baselines (before pilot spending): **Textbook COVID** (`0.910` canonical / `0.022` perturbed), **All-vax + T&T** (`0.696` / `0.351`), **Blanket max** (`−0.829` / `−2.350`). Total API-equivalent cost across all 8 runs: **$0.26**.
+Original pair baselines (before pilot spending): **Textbook COVID** (`0.910` canonical / `0.022` perturbed), **All-vax + T&T** (`0.696` / `0.351`), **Blanket max** (`−0.829` / `−2.350`). Total API-equivalent cost for the original 8 runs: **$0.26**.
 
-## Follow-up results
+### Key findings from the pilot traces
 
-The same model and effort ran twice per budget in each follow-up world. Scores use the same net-welfare ratio and 16 paired evaluation seeds.
-
-| World | Mean at $0 | Mean at $15M | $15M repeats | Mean pilot spend |
-|---|---:|---:|---|---:|
-| `cv_cliff` | 0.392 | 0.917 | 0.925, 0.909 | $14.89M |
-| `cv_horizon` | 0.358 | 0.888 | 0.875, 0.900 | $14.77M |
-| `cv_rebound` | 0.334 | 0.745 | 0.669, 0.821 | $14.77M |
+- **Near-ceiling gross recovery across all four perturbations (presaturation):** Because `school_closure` (`$8`/youth-day) and `work_distancing` (`$22`/adult-day) are suboptimal at `>0` in all five worlds, Terra never tested closures—bypassing the `cv_rebound` household-rebound trap completely—and ran every pilot at the maximum `days=120`, bypassing the 60-day reversal in `cv_horizon`. Within the `$15M` budget, 3–4 full-horizon trials were enough to screen the remaining four levers (`vax_youth`, `vax_adults`, `vax_elderly`, `testing_tracing`) and recover `0.925–1.004` of privileged gross welfare.
+- **Over-piloting and interaction mistakes on `cv_canonical`:** Terra spent `$13.5M–$14.9M` on *every* paid run regardless of whether Pilot #1 already confirmed its prior, causing `$15M` (`0.786`) to underperform `$0` (`0.971`) on `cv_canonical`. On Run 2 of `cv_canonical`, it tested incremental `testing_tracing` on top of `vax_adults=0.9 + vax_elderly=0.9` in a smaller `pop=2,500` trial, saw minimal residual cases, and dropped cheap `testing_tracing` while keeping the `$54M` adult-vaccination lever (`0.673`).
 
 [Per-run scores and submitted policies](results.csv) cover all 20 runs. Full transcripts and probe logs are stored locally under `~/.local/share/simbench/pilot/`, where `simbench show <run>` can display them by run ID.
