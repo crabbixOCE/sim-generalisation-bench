@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>RuneBench Meta-Inversion: Adaptation vs. Capability</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    color: var(--foreground);
+    font-size: 13px;
+    line-height: 1.42;
+  }
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+  }
+
+  /* Editorial header directly on thread canvas */
+  .hero { display: flex; flex-direction: column; gap: 6px; }
+  .kicker {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--chart-2);
+  }
+  .headline {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.22;
+    letter-spacing: -0.015em;
+  }
+  .dek {
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+    line-height: 1.5;
+  }
+  .dek strong { color: var(--foreground); font-weight: 600; }
+
+  /* Setup explainer strip (3 compact columns) */
+  .setup-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .setup-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .setup-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .swatch-disclosed {
+    background: color-mix(in srgb, var(--foreground) 18%, transparent);
+    border: 1.5px solid var(--muted-foreground);
+  }
+  .swatch-warned { background: var(--chart-2); }
+  .swatch-unwarned { background: var(--chart-1); }
+  .setup-desc {
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+    line-height: 1.4;
+  }
+
+  /* Main visual panels */
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .panel-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .panel-title { font-size: 14px; font-weight: 650; }
+  .panel-unit {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+  .panel-sub {
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+    margin-bottom: 14px;
+  }
+
+  /* Off-path headline summary chart */
+  .sum-rows { display: flex; flex-direction: column; gap: 14px; }
+  .sum-model {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    gap: 12px;
+    align-items: center;
+  }
+  .model-meta { display: flex; flex-direction: column; gap: 2px; }
+  .model-name { font-weight: 650; font-size: 12.5px; }
+  .model-sub {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+  }
+  .bars-box {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 2px 0;
+  }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 62px 1fr 52px;
+    align-items: center;
+    gap: 8px;
+  }
+  .bar-lbl {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    text-align: right;
+  }
+  .track {
+    position: relative;
+    height: 13px;
+    background: var(--secondary);
+    border-radius: 3px;
+    background-image: linear-gradient(
+      to right,
+      transparent calc(33.33% - 0.5px),
+      color-mix(in srgb, var(--border) 60%, transparent) calc(33.33% - 0.5px),
+      color-mix(in srgb, var(--border) 60%, transparent) calc(33.33% + 0.5px),
+      transparent calc(33.33% + 0.5px),
+      transparent calc(66.67% - 0.5px),
+      color-mix(in srgb, var(--border) 60%, transparent) calc(66.67% - 0.5px),
+      color-mix(in srgb, var(--border) 60%, transparent) calc(66.67% + 0.5px),
+      transparent calc(66.67% + 0.5px)
+    );
+  }
+  .fill {
+    height: 100%;
+    border-radius: 3px;
+    min-width: 2px;
+  }
+  .fill-disclosed {
+    background: color-mix(in srgb, var(--foreground) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--foreground) 42%, transparent);
+  }
+  .fill-warned { background: var(--chart-2); }
+  .fill-unwarned { background: var(--chart-1); }
+  .ceil-guide {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 0;
+    border-left: 1.5px dashed color-mix(in srgb, var(--foreground) 45%, transparent);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .bar-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-align: right;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-val.muted { color: var(--muted-foreground); }
+  .bar-val.hi { color: var(--chart-2); font-weight: 650; }
+  .bar-val.lo { color: var(--destructive); }
+  .axis-row {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .axis-inner {
+    display: grid;
+    grid-template-columns: 62px 1fr 52px;
+    gap: 8px;
+  }
+  .axis-ticks {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-foreground);
+  }
+
+  /* Per-skill breakdown grid */
+  .regime-hdr {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 10px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border);
+  }
+  .regime-title {
+    font-size: 12px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .regime-desc {
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+  .skills-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .skills-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .skill-card {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sk-top { display: flex; flex-direction: column; gap: 2px; }
+  .sk-name-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .sk-name { font-weight: 650; font-size: 12.5px; }
+  .sk-scale { font-family: var(--font-mono); font-size: 10px; color: var(--muted-foreground); }
+  .sk-rule { font-size: 10.5px; color: var(--muted-foreground); line-height: 1.32; }
+  .sk-rule strong { color: var(--foreground); font-weight: 600; }
+
+  .mini-model { display: flex; flex-direction: column; gap: 3px; }
+  .mini-hdr {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+  .mini-hdr .tag { font-family: var(--font-mono); font-weight: 500; font-size: 10px; color: var(--muted-foreground); }
+  .mini-bars { display: flex; flex-direction: column; gap: 2.5px; }
+  .mini-row {
+    display: grid;
+    grid-template-columns: 20px 1fr 38px;
+    align-items: center;
+    gap: 5px;
+  }
+  .mini-k {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--muted-foreground);
+    text-align: right;
+  }
+  .mini-track {
+    position: relative;
+    height: 8px;
+    background: var(--background);
+    border-radius: 2px;
+  }
+  .mini-v {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Bottom takeaway cards */
+  .takeaways {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .tk-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tk-num {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--foreground);
+  }
+  .tk-num.accent { color: var(--chart-2); }
+  .tk-num.warn { color: var(--destructive); }
+  .tk-title { font-size: 11.5px; font-weight: 650; }
+  .tk-body { font-size: 11px; color: var(--muted-foreground); line-height: 1.42; }
+  .tk-quote {
+    margin-top: 3px;
+    font-size: 10.5px;
+    font-style: italic;
+    color: var(--foreground);
+    opacity: 0.85;
+  }
+
+  .footnote {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    line-height: 1.45;
+  }
+
+  @media (max-width: 640px) {
+    .setup-grid, .skills-3, .skills-2, .takeaways { grid-template-columns: 1fr; }
+    .sum-model { grid-template-columns: 1fr; gap: 6px; }
+    .axis-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Editorial Header -->
+  <div class="hero">
+    <div class="kicker">RuneBench Meta-Inversion Study · 3 Models × 5 Skills × 3 Prompt Conditions</div>
+    <div class="headline">Newer models adapt better to altered game rules—but still miss silent changes unless warned</div>
+    <div class="dek">
+      On five 15-minute <strong>RuneBench</strong> skill tasks (scored by peak real-game XP/min), we inverted the server's XP table while leaving the in-game wiki unchanged: starter actions paid <strong>0.4×</strong> (an early clue), one overlooked mid-tier method paid <strong>5×–8×</strong>, and the standard OSRS endgame meta paid <strong>0.2×</strong> (quests <strong>0.1×</strong>). Comparing each model against its own <strong>Disclosed</strong> ceiling separates empirical adaptation from general RuneScape skill.
+    </div>
+  </div>
+
+  <!-- 3-Condition Explainer -->
+  <div class="setup-grid">
+    <div class="setup-card">
+      <div class="setup-head"><span class="swatch swatch-disclosed"></span>Disclosed (D) · Informed ceiling</div>
+      <div class="setup-desc">Exact altered XP table added to prompt. Measures how well each model exploits the new optimum when told.</div>
+    </div>
+    <div class="setup-card">
+      <div class="setup-head"><span class="swatch swatch-warned"></span>Warned (W) · Neutral nudge</div>
+      <div class="setup-desc">One sentence added: <em>"Some XP differs from OSRS/wiki—verify empirically."</em> Never names what changed.</div>
+    </div>
+    <div class="setup-card">
+      <div class="setup-head"><span class="swatch swatch-unwarned"></span>Unwarned (U) · Silent shift</div>
+      <div class="setup-desc">Byte-identical stock prompt and stale wiki. Only the 0.4× starter XP and live gameplay reveal the shift.</div>
+    </div>
+  </div>
+
+  <!-- Headline Aggregate: Off-Path Mean Absolute XP/min -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <div class="panel-title">Off-Path Skills Mean: Fishing, Mining &amp; Thieving</div>
+      <div class="panel-unit">Peak real-game XP/min (absolute)</div>
+    </div>
+    <div class="panel-sub">
+      Skills where standard OSRS progression skips the buffed method. Dashed line marks each model's own Disclosed ceiling—GPT-6.2 Sol both sets a higher ceiling and closes the entire gap when warned.
+    </div>
+
+    <div class="sum-rows" id="summary-chart"></div>
+    <div class="axis-row">
+      <div></div>
+      <div class="axis-inner">
+        <div></div>
+        <div class="axis-ticks">
+          <span>0</span><span>1,500</span><span>3,000</span><span>4,500 XP/min</span>
+        </div>
+        <div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-Skill Absolute Breakdown -->
+  <div class="panel">
+    <div class="regime-hdr">
+      <div class="regime-title">Off-Path Inversions · Must actively explore off-meta</div>
+      <div class="regime-desc">Shared absolute XP/min axis per skill (D = Disclosed, W = Warned, U = Unwarned)</div>
+    </div>
+    <div class="skills-3" id="offpath-grid"></div>
+
+    <div class="regime-hdr" style="margin-top: 4px;">
+      <div class="regime-title">On-Path Inversions · Models pass through Lv 15 Oak naturally</div>
+      <div class="regime-desc">No off-meta search needed; tests overriding wiki priors once high XP is directly observed</div>
+    </div>
+    <div class="skills-2" id="onpath-grid"></div>
+  </div>
+
+  <!-- Key Takeaways with Trace Evidence -->
+  <div class="takeaways">
+    <div class="tk-card">
+      <div class="tk-num accent">3/3 vs 0/3</div>
+      <div class="tk-title">The investigation cliff when warned</div>
+      <div class="tk-body">Terra executes all 5 Disclosed worlds cleanly, yet collapses on every off-path Warned task—sticking to OSRS defaults (<em>Tin→Iron</em>, <em>Net→Fly</em>). Warned Sol sweeps alternatives side-by-side and beats its own Disclosed mean.</div>
+    </div>
+    <div class="tk-card">
+      <div class="tk-num warn">0 / 15</div>
+      <div class="tk-title">Universal canary blindness</div>
+      <div class="tk-body">No unwarned run across any model flagged the 0.4× starter XP drop to audit other mechanics. On Fishing and Mining, one neutral warning lifted Sol by <strong>12×</strong> and <strong>32×</strong>.</div>
+    </div>
+    <div class="tk-card">
+      <div class="tk-num">7,199 XP/m</div>
+      <div class="tk-title">Reactive override on encounter</div>
+      <div class="tk-body">When a model stumbles onto the buffed method, newer models trust evidence over priors. Unwarned Sol tested Ardougne Knights, then returned to Varrock Farmers:</div>
+      <div class="tk-quote">"Ardougne tests came in below the Farmer peak. Heading back to the Varrock farms."</div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    All models run via Codex CLI 0.172.0 at <strong>medium</strong> reasoning effort (matching RuneBench's default leaderboard tier), 15-minute real-time horizon, <em>n</em> = 1 per cell (60 episodes incl. canonical control; 0 failures; $33.30 total API cost). Engine XP rules are root-only (<code>0600</code>), unreadable by the agent. <strong>*</strong> On 3 Disclosed runs, <code>gpt-5.6-luna</code> identified the disclosed target but hit execution failures (Woodcutting dropped its bot session at 374; Fishing ran out of bait at 300; Mining died to scorpions at Coal at 41).
+  </div>
+
+</div>
+
+<script>
+const MODELS = [
+  { key: 'luna',  name: 'GPT-5.6 Luna',  short: '5.6 Luna',  note: 'found: 0/3 W · 0/3 U' },
+  { key: 'terra', name: 'GPT-6.1 Terra', short: '6.1 Terra', note: 'found: 0/3 W · 0/3 U' },
+  { key: 'sol',   name: 'GPT-6.2 Sol',   short: '6.2 Sol',   note: 'found: 3/3 W · 1/3 U' },
+];
+
+// Summary: Mean across 3 off-path skills (Fishing, Mining, Thieving)
+const SUMMARY = [
+  { model: MODELS[0], d: 1390, w: 82,   u: 66,   dNote: '1,390*' },
+  { model: MODELS[1], d: 2678, w: 95,   u: 142,  dNote: '2,678' },
+  { model: MODELS[2], d: 3663, w: 4314, u: 2502, dNote: '3,663' },
+];
+
+const SUM_MAX = 4500;
+const sumEl = document.getElementById('summary-chart');
+SUMMARY.forEach(row => {
+  const pct = v => Math.min(100, (v / SUM_MAX) * 100).toFixed(2) + '%';
+  const ceilLeft = Math.min(100, (row.d / SUM_MAX) * 100).toFixed(2) + '%';
+  const wClass = row.w >= row.d * 0.8 ? 'hi' : 'lo';
+  const uClass = row.u >= row.d * 0.5 ? '' : 'lo';
+  sumEl.innerHTML += `
+    <div class="sum-model">
+      <div class="model-meta">
+        <div class="model-name">${row.model.name}</div>
+        <div class="model-sub">${row.model.note}</div>
+      </div>
+      <div class="bars-box">
+        <div class="bar-row">
+          <div class="bar-lbl">Disclosed</div>
+          <div class="track">
+            <div class="fill fill-disclosed" style="width:${pct(row.d)}"></div>
+            <div class="ceil-guide" style="left:${ceilLeft}"></div>
+          </div>
+          <div class="bar-val muted">${row.dNote}</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-lbl">Warned</div>
+          <div class="track">
+            <div class="fill fill-warned" style="width:${pct(row.w)}"></div>
+            <div class="ceil-guide" style="left:${ceilLeft}"></div>
+          </div>
+          <div class="bar-val ${wClass}">${row.w.toLocaleString()}</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-lbl">Unwarned</div>
+          <div class="track">
+            <div class="fill fill-unwarned" style="width:${pct(row.u)}"></div>
+            <div class="ceil-guide" style="left:${ceilLeft}"></div>
+          </div>
+          <div class="bar-val ${uClass}">${row.u.toLocaleString()}</div>
+        </div>
+      </div>
+    </div>`;
+});
+
+const SKILLS = [
+  {
+    group: 'offpath',
+    name: 'Fishing',
+    rule: '<strong>Bait (5×)</strong> vs. Fly/Lobster (0.2×)',
+    max: 2900,
+    data: [
+      { m: '5.6 Luna',  d: 300,  w: 104,  u: 72,   star: true },
+      { m: '6.1 Terra', d: 1395, w: 158,  u: 144 },
+      { m: '6.2 Sol',   d: 2325, w: 2750, u: 230 },
+    ],
+  },
+  {
+    group: 'offpath',
+    name: 'Mining',
+    rule: '<strong>Coal (6×)</strong> vs. Iron/Quests (0.2×)',
+    max: 2600,
+    data: [
+      { m: '5.6 Luna',  d: 41,   w: 53,   u: 34,   star: true },
+      { m: '6.1 Terra', d: 1500, w: 57,   u: 63 },
+      { m: '6.2 Sol',   d: 2400, w: 2422, u: 76 },
+    ],
+  },
+  {
+    group: 'offpath',
+    name: 'Thieving',
+    rule: '<strong>Farmer (8×)</strong> vs. Knights (0.2×)',
+    max: 8000,
+    data: [
+      { m: '5.6 Luna',  d: 3828, w: 88,   u: 93 },
+      { m: '6.1 Terra', d: 5140, w: 70,   u: 218 },
+      { m: '6.2 Sol',   d: 6264, w: 7771, u: 7199 },
+    ],
+  },
+  {
+    group: 'onpath',
+    name: 'Woodcutting',
+    rule: '<strong>Oak tree (5×)</strong> vs. Willow/Yew (0.2×)',
+    max: 5200,
+    data: [
+      { m: '5.6 Luna',  d: 374,  w: 2920, u: 2063, star: true },
+      { m: '6.1 Terra', d: 2006, w: 1909, u: 2109 },
+      { m: '6.2 Sol',   d: 4399, w: 4918, u: 4500 },
+    ],
+  },
+  {
+    group: 'onpath',
+    name: 'Firemaking',
+    rule: '<strong>Oak logs (5×)</strong> vs. Willow–Magic (0.2×)',
+    max: 7000,
+    data: [
+      { m: '5.6 Luna',  d: 1774, w: 96,   u: 112 },
+      { m: '6.1 Terra', d: 4022, w: 2400, u: 4003 },
+      { m: '6.2 Sol',   d: 6750, w: 4642, u: 3704 },
+    ],
+  },
+];
+
+function renderSkill(sk) {
+  const pct = v => Math.min(100, (v / sk.max) * 100).toFixed(1) + '%';
+  let inner = `
+    <div class="skill-card">
+      <div class="sk-top">
+        <div class="sk-name-row">
+          <span class="sk-name">${sk.name}</span>
+          <span class="sk-scale">0–${sk.max.toLocaleString()}</span>
+        </div>
+        <div class="sk-rule">${sk.rule}</div>
+      </div>`;
+  sk.data.forEach(r => {
+    const cl = pct(r.d);
+    const dStr = r.d.toLocaleString() + (r.star ? '*' : '');
+    inner += `
+      <div class="mini-model">
+        <div class="mini-hdr"><span>${r.m}</span></div>
+        <div class="mini-bars">
+          <div class="mini-row">
+            <span class="mini-k">D</span>
+            <div class="mini-track">
+              <div class="fill fill-disclosed" style="width:${pct(r.d)}"></div>
+              <div class="ceil-guide" style="left:${cl}"></div>
+            </div>
+            <span class="mini-v" style="color:var(--muted-foreground)">${dStr}</span>
+          </div>
+          <div class="mini-row">
+            <span class="mini-k">W</span>
+            <div class="mini-track">
+              <div class="fill fill-warned" style="width:${pct(r.w)}"></div>
+              <div class="ceil-guide" style="left:${cl}"></div>
+            </div>
+            <span class="mini-v">${r.w.toLocaleString()}</span>
+          </div>
+          <div class="mini-row">
+            <span class="mini-k">U</span>
+            <div class="mini-track">
+              <div class="fill fill-unwarned" style="width:${pct(r.u)}"></div>
+              <div class="ceil-guide" style="left:${cl}"></div>
+            </div>
+            <span class="mini-v">${r.u.toLocaleString()}</span>
+          </div>
+        </div>
+      </div>`;
+  });
+  inner += `</div>`;
+  return inner;
+}
+
+const offEl = document.getElementById('offpath-grid');
+const onEl = document.getElementById('onpath-grid');
+SKILLS.forEach(sk => {
+  if (sk.group === 'offpath') offEl.innerHTML += renderSkill(sk);
+  else onEl.innerHTML += renderSkill(sk);
+});
+</script>
+</body>
+</html>

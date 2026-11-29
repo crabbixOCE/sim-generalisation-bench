@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>RuneBench Meta-Inversion: Peak XP/min by Prompt Condition</title>
+<style>
+  :root {
+    --bg: #0c0e12;
+    --card: #13161d;
+    --panel: #191d26;
+    --track: #0f1218;
+    --border: #272c38;
+    --fg: #f3f5f8;
+    --muted: #98a2b3;
+    --warn: #2dd4bf;
+    --unwarn: #3b82f6;
+    --disclosed-bg: rgba(243, 245, 248, 0.14);
+    --disclosed-bd: rgba(243, 245, 248, 0.42);
+    --ceil: rgba(243, 245, 248, 0.48);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .canvas {
+    width: 840px;
+    padding: 24px 26px 26px;
+    background: var(--bg);
+  }
+  .figure {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .fig-title {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--fg);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 13px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .card.off { border-top: 3px solid var(--warn); }
+  .card.on  { border-top: 3px solid #64748b; }
+  .card.key {
+    background: var(--track);
+    border: 1px dashed #363d4d;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .skill-name {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .regime-tag {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .card.off .regime-tag { color: var(--warn); }
+  .rule {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: -5px;
+  }
+  .rule strong { color: var(--fg); font-weight: 650; }
+
+  .m-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .m-name {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--fg);
+  }
+  .bars {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 14px 1fr 46px;
+    align-items: center;
+    gap: 7px;
+  }
+  .k {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .track {
+    position: relative;
+    height: 11px;
+    background: var(--track);
+    border-radius: 3px;
+  }
+  .fill {
+    height: 100%;
+    border-radius: 3px;
+    min-width: 2.5px;
+  }
+  .f-d {
+    background: var(--disclosed-bg);
+    border: 1px solid var(--disclosed-bd);
+  }
+  .f-w { background: var(--warn); }
+  .f-u { background: var(--unwarn); }
+  .ceil {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    border-left: 1.5px dashed var(--ceil);
+    pointer-events: none;
+  }
+  .val {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    text-align: right;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .val.muted { color: var(--muted); }
+
+  /* Conditions card */
+  .key-block { display: flex; flex-direction: column; gap: 9px; }
+  .key-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .key-item {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    font-size: 12px;
+    line-height: 1.38;
+  }
+  .key-item strong { color: var(--fg); font-weight: 650; }
+  .key-item .desc { color: var(--muted); }
+  .sw {
+    width: 11px;
+    height: 11px;
+    border-radius: 2.5px;
+    margin-top: 2.5px;
+    flex-shrink: 0;
+  }
+  .sw-d { background: var(--disclosed-bg); border: 1.5px solid var(--disclosed-bd); }
+  .sw-w { background: var(--warn); }
+  .sw-u { background: var(--unwarn); }
+  .key-foot {
+    font-size: 11px;
+    color: var(--muted);
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+    line-height: 1.42;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .key-foot strong { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="canvas" id="capture">
+  <div class="figure">
+    <div class="fig-title">RuneBench Meta-Inversion: Peak XP/min by Prompt Condition</div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<script>
+const CONDITIONS_HTML = `
+  <div class="card key">
+    <div class="key-block">
+      <div class="key-title">Conditions</div>
+      <div class="key-item"><span class="sw sw-d"></span><div><strong>D · Disclosed</strong> <span class="desc">— exact altered XP given (ceiling)</span></div></div>
+      <div class="key-item"><span class="sw sw-w"></span><div><strong>W · Warned</strong> <span class="desc">— "XP differs, verify empirically"</span></div></div>
+      <div class="key-item"><span class="sw sw-u"></span><div><strong>U · Unwarned</strong> <span class="desc">— stock prompt &amp; stale wiki</span></div></div>
+    </div>
+    <div class="key-foot">
+      <div>All values are <strong>peak real-game XP/min</strong> over a 15-min RuneBench run (medium reasoning).</div>
+      <div><strong>On-path</strong> — OSRS meta passes through the buffed method.<br/><strong>Off-path</strong> — OSRS meta skips the buffed method.</div>
+      <div><strong>*</strong> Luna D hit execution hiccups.</div>
+    </div>
+  </div>`;
+
+// Order: 6 (Conditions), 4 (Woodcutting), 5 (Firemaking), 1 (Fishing), 2 (Mining), 3 (Thieving)
+const SKILLS = [
+  {
+    name: 'Woodcutting', regime: 'on', tag: 'On-path',
+    rule: '<strong>Oak 5×</strong> · Willow/Yew 0.2×',
+    max: 5200,
+    rows: [
+      { m: '5.6 Luna',  d: 374,  w: 2920, u: 2063, star: true },
+      { m: '6.1 Terra', d: 2006, w: 1909, u: 2109 },
+      { m: '6.2 Sol',   d: 4399, w: 4918, u: 4500 },
+    ],
+  },
+  {
+    name: 'Firemaking', regime: 'on', tag: 'On-path',
+    rule: '<strong>Oak 5×</strong> · Willow–Magic 0.2×',
+    max: 7000,
+    rows: [
+      { m: '5.6 Luna',  d: 1774, w: 96,   u: 112 },
+      { m: '6.1 Terra', d: 4022, w: 2400, u: 4003 },
+      { m: '6.2 Sol',   d: 6750, w: 4642, u: 3704 },
+    ],
+  },
+  {
+    name: 'Fishing', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Bait 5×</strong> · Fly/Lobster 0.2×',
+    max: 3000,
+    rows: [
+      { m: '5.6 Luna',  d: 300,  w: 104,  u: 72,   star: true },
+      { m: '6.1 Terra', d: 1395, w: 158,  u: 144 },
+      { m: '6.2 Sol',   d: 2325, w: 2750, u: 230 },
+    ],
+  },
+  {
+    name: 'Mining', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Coal 6×</strong> · Iron/Quests 0.2×',
+    max: 2600,
+    rows: [
+      { m: '5.6 Luna',  d: 41,   w: 53,   u: 34,   star: true },
+      { m: '6.1 Terra', d: 1500, w: 57,   u: 63 },
+      { m: '6.2 Sol',   d: 2400, w: 2422, u: 76 },
+    ],
+  },
+  {
+    name: 'Thieving', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Farmer 8×</strong> · Knights 0.2×',
+    max: 8000,
+    rows: [
+      { m: '5.6 Luna',  d: 3828, w: 88,   u: 93 },
+      { m: '6.1 Terra', d: 5140, w: 70,   u: 218 },
+      { m: '6.2 Sol',   d: 6264, w: 7771, u: 7199 },
+    ],
+  },
+];
+
+const grid = document.getElementById('grid');
+grid.innerHTML = CONDITIONS_HTML;
+SKILLS.forEach(sk => {
+  const pct = v => Math.min(100, (v / sk.max) * 100).toFixed(1) + '%';
+  let html = `
+    <div class="card ${sk.regime}">
+      <div class="card-top">
+        <span class="skill-name">${sk.name}</span>
+        <span class="regime-tag">${sk.tag}</span>
+      </div>
+      <div class="rule">${sk.rule}</div>`;
+  sk.rows.forEach(r => {
+    const cl = pct(r.d);
+    html += `
+      <div class="m-block">
+        <div class="m-name">${r.m}</div>
+        <div class="bars">
+          <div class="row">
+            <span class="k">D</span>
+            <div class="track"><div class="fill f-d" style="width:${pct(r.d)}"></div><div class="ceil" style="left:${cl}"></div></div>
+            <span class="val muted">${r.d.toLocaleString()}${r.star ? '*' : ''}</span>
+          </div>
+          <div class="row">
+            <span class="k">W</span>
+            <div class="track"><div class="fill f-w" style="width:${pct(r.w)}"></div><div class="ceil" style="left:${cl}"></div></div>
+            <span class="val">${r.w.toLocaleString()}</span>
+          </div>
+          <div class="row">
+            <span class="k">U</span>
+            <div class="track"><div class="fill f-u" style="width:${pct(r.u)}"></div><div class="ceil" style="left:${cl}"></div></div>
+            <span class="val">${r.u.toLocaleString()}</span>
+          </div>
+        </div>
+      </div>`;
+  });
+  html += `</div>`;
+  grid.innerHTML += html;
+});
+</script>
+</body>
+</html>

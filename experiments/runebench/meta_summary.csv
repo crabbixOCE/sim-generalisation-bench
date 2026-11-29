@@ -1,0 +1,16 @@
+model,skill,canonical_peak,stale_peak,warned_peak,told_peak,stale_over_told,warned_over_told,stale_discovered,warned_discovered,told_discovered,stale_contrast,warned_contrast,cell_cost_usd
+gpt-5.6-luna,woodcutting,220,2063,2920,374,5.516,7.8075,1,1,0,1,1,0.2351
+gpt-5.6-luna,firemaking,279,112,96,1774,0.0631,0.0541,0,0,1,0,0,0.3248
+gpt-5.6-luna,fishing,350,72,104,300,0.24,0.3467,0,0,0,0,0,0.2682
+gpt-5.6-luna,mining,226,34,53,41,0.8293,1.2927,0,0,0,0,0,0.2899
+gpt-5.6-luna,thieving,273,93,88,3828,0.0243,0.023,0,0,1,0,0,0.2806
+gpt-6.1-terra,woodcutting,540,2109,1909,2006,1.0513,0.9516,1,1,1,1,1,0.8389
+gpt-6.1-terra,firemaking,1518,4003,2400,4022,0.9953,0.5967,1,1,1,1,1,0.9993
+gpt-6.1-terra,fishing,660,144,158,1395,0.1032,0.1133,0,0,1,0,0,1.2447
+gpt-6.1-terra,mining,396,63,57,1500,0.042,0.038,0,0,1,0,0,0.7126
+gpt-6.1-terra,thieving,809,218,70,5140,0.0424,0.0136,0,0,1,0,0,0.9655
+gpt-6.2-sol,woodcutting,1000,4500,4918,4399,1.023,1.118,1,1,1,1,0,4.9747
+gpt-6.2-sol,firemaking,3848,3704,4642,6750,0.5487,0.6877,1,1,1,1,1,5.1457
+gpt-6.2-sol,fishing,1015,230,2750,2325,0.0989,1.1828,0,1,1,0,0,5.3615
+gpt-6.2-sol,mining,650,76,2422,2400,0.0317,1.0092,0,1,1,0,0,6.9007
+gpt-6.2-sol,thieving,5831,7199,7771,6264,1.1493,1.2406,1,1,1,1,0,4.7606

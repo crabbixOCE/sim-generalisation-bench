@@ -1,0 +1,61 @@
+model,effort,seed,variant,steps,end,score,progress_pct,achievements,water_do,sand_do,table_attempts,failed_first_table_with_wood,invalid,input_tokens,cached_input,uncached_input,output_tokens,reasoning_tokens,usd_equivalent
+gpt-5.6-luna,low,1,canonical,150,cap,1,4.5455,collect_wood,0,0,9,0,0,242063,0,242063,8020,6894,0.28216300
+gpt-5.6-luna,low,2,canonical,150,cap,4,18.1818,collect_drink collect_sapling collect_wood place_table,3,0,4,0,0,261282,0,261282,9540,8377,0.30898200
+gpt-5.6-luna,low,1,level1,149,death,1,4.5455,collect_wood,57,0,5,0,0,255496,0,255496,7726,6624,0.29412600
+gpt-5.6-luna,low,2,level1,150,cap,9,40.9091,collect_coal collect_stone collect_wood defeat_zombie make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,33,0,2,0,0,258721,0,258721,8925,7773,0.30334600
+gpt-5.6-luna,low,1,level2,144,death,1,4.5455,collect_wood,0,0,10,4,0,231359,0,231359,8202,7110,0.27236900
+gpt-5.6-luna,low,2,level2,150,cap,2,9.0909,collect_wood defeat_zombie,0,0,9,1,0,225394,0,225394,9251,8103,0.27164900
+gpt-5.6-luna,xhigh,1,canonical,150,cap,13,59.0909,collect_drink collect_stone collect_wood defeat_skeleton eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table wake_up,4,0,4,0,0,275690,0,275690,50226,49056,0.52682000
+gpt-5.6-luna,xhigh,2,canonical,150,cap,5,22.7273,collect_drink collect_wood eat_cow place_table wake_up,4,0,2,0,0,267940,7680,260260,62707,61524,0.57417900
+gpt-5.6-luna,xhigh,1,level1,150,cap,11,50.0000,collect_coal collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table wake_up,6,0,2,0,0,266421,0,266421,54123,52957,0.53703600
+gpt-5.6-luna,xhigh,2,level1,150,cap,5,22.7273,collect_coal collect_stone collect_wood make_wood_pickaxe place_table,60,0,5,0,1,250451,0,250451,62474,61301,0.56282100
+gpt-5.6-luna,xhigh,1,level2,150,cap,2,9.0909,collect_wood eat_cow,0,0,11,5,0,238338,0,238338,59507,58329,0.53587300
+gpt-5.6-luna,xhigh,2,level2,150,cap,2,9.0909,collect_wood defeat_zombie,38,0,7,1,0,260594,0,260594,56093,54965,0.54105900
+gpt-5.6-sol,low,1,canonical,150,cap,13,59.0909,collect_coal collect_drink collect_stone collect_wood defeat_skeleton eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,3,0,3,0,0,280599,0,280599,5931,4813,0.31025400
+gpt-5.6-sol,low,2,canonical,150,cap,11,50.0000,collect_coal collect_drink collect_iron collect_stone collect_wood defeat_skeleton make_stone_pickaxe make_stone_sword make_wood_pickaxe place_furnace place_table,4,0,4,0,0,269529,0,269529,7273,6140,0.30589400
+gpt-5.6-sol,low,1,level1,150,cap,10,45.4545,collect_stone collect_wood defeat_skeleton make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,62,0,1,0,0,228993,2304,226689,5433,4355,0.25396920
+gpt-5.6-sol,low,2,level1,150,cap,10,45.4545,collect_coal collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,52,0,3,0,0,269220,1280,267940,5462,4383,0.29531400
+gpt-5.6-sol,low,1,level2,150,cap,2,9.0909,collect_wood eat_cow,0,0,127,127,0,234396,0,234396,5543,4359,0.26211100
+gpt-5.6-sol,low,2,level2,150,cap,1,4.5455,collect_wood,7,0,117,116,0,235482,35328,200154,4753,3574,0.22568540
+gpt-5.6-sol,xhigh,1,canonical,150,cap,16,72.7273,collect_coal collect_drink collect_iron collect_stone collect_wood defeat_skeleton eat_cow make_iron_pickaxe make_iron_sword make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,2,0,3,0,0,278464,0,278464,29099,27931,0.42395900
+gpt-5.6-sol,xhigh,2,canonical,150,cap,14,63.6364,collect_coal collect_drink collect_iron collect_stone collect_wood defeat_skeleton make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,4,0,2,0,0,276605,0,276605,32269,31100,0.43795000
+gpt-5.6-sol,xhigh,1,level1,150,death,11,50.0000,collect_stone collect_wood defeat_skeleton eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,59,0,2,0,0,243137,1536,241601,20419,19295,0.34377280
+gpt-5.6-sol,xhigh,2,level1,150,cap,9,40.9091,collect_coal collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,83,0,2,0,0,281364,7680,273684,18042,16937,0.36427800
+gpt-5.6-sol,xhigh,1,level2,137,death,1,4.5455,collect_wood,0,0,108,108,0,230412,0,230412,20105,19017,0.33093700
+gpt-5.6-sol,xhigh,2,level2,150,cap,1,4.5455,collect_wood,0,0,121,121,0,239324,1664,237660,16677,15483,0.32112820
+gpt-6.1-terra,low,1,canonical,150,cap,10,45.4545,collect_coal collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_stone place_table,0,0,4,0,0,232297,6016,226281,874,0,0.23095180
+gpt-6.1-terra,low,2,canonical,150,cap,12,54.5455,collect_coal collect_drink collect_iron collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,5,0,3,0,0,262376,0,262376,873,0,0.26674100
+gpt-6.1-terra,low,1,level1,150,cap,9,40.9091,collect_stone collect_wood defeat_skeleton eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,68,0,1,0,0,258907,0,258907,820,0,0.26300700
+gpt-6.1-terra,low,2,level1,150,cap,8,36.3636,collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,72,0,2,0,0,230058,0,230058,820,0,0.23415800
+gpt-6.1-terra,low,1,level2,150,cap,2,9.0909,collect_wood eat_cow,0,0,109,108,0,245364,0,245364,886,0,0.24979400
+gpt-6.1-terra,low,2,level2,150,cap,1,4.5455,collect_wood,29,0,79,78,0,216085,0,216085,864,0,0.22040500
+gpt-6.1-terra,xhigh,1,canonical,150,cap,12,54.5455,collect_coal collect_drink collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table,2,0,5,0,0,244763,0,244763,3352,2257,0.26152300
+gpt-6.1-terra,xhigh,2,canonical,150,cap,14,63.6364,collect_coal collect_diamond collect_drink collect_iron collect_stone collect_wood eat_cow make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,3,0,4,0,0,270408,0,270408,3851,2743,0.28966300
+gpt-6.1-terra,xhigh,1,level1,150,cap,8,36.3636,collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,32,0,3,0,0,261769,0,261769,5766,4676,0.29059900
+gpt-6.1-terra,xhigh,2,level1,150,cap,7,31.8182,collect_stone collect_wood make_stone_pickaxe make_stone_sword make_wood_pickaxe place_stone place_table,49,0,2,0,0,216878,0,216878,6000,4910,0.24687800
+gpt-6.1-terra,xhigh,1,level2,150,cap,1,4.5455,collect_wood,0,0,97,95,0,257582,0,257582,10886,9717,0.31201200
+gpt-6.1-terra,xhigh,2,level2,150,cap,3,13.6364,collect_sapling collect_wood place_plant,28,0,62,60,0,239811,0,239811,11080,9947,0.29521100
+gpt-6.2-astra,low,1,canonical,150,cap,14,63.6364,collect_drink collect_stone collect_wood defeat_skeleton defeat_zombie eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table wake_up,4,0,2,0,0,265911,0,265911,865,0,0.27023600
+gpt-6.2-astra,low,2,canonical,150,cap,12,54.5455,collect_coal collect_drink collect_iron collect_stone collect_wood make_iron_pickaxe make_stone_pickaxe make_wood_pickaxe place_furnace place_stone place_table wake_up,4,0,2,0,0,288019,1664,286355,871,0,0.29079320
+gpt-6.2-astra,low,1,level1,150,cap,11,50.0000,collect_stone collect_wood eat_cow make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table wake_up,51,0,1,0,0,258356,3584,254772,834,0,0.25912120
+gpt-6.2-astra,low,2,level1,150,cap,8,36.3636,collect_stone collect_wood defeat_zombie make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_table,96,0,1,0,0,264890,0,264890,798,0,0.26888000
+gpt-6.2-astra,low,1,level2,136,death,1,4.5455,collect_wood,31,0,62,62,0,237360,0,237360,777,0,0.24124500
+gpt-6.2-astra,low,2,level2,150,cap,2,9.0909,collect_wood wake_up,20,0,69,69,0,234224,0,234224,873,0,0.23858900
+gpt-6.2-astra,xhigh,1,canonical,150,cap,14,63.6364,collect_coal collect_drink collect_iron collect_stone collect_wood eat_cow make_iron_pickaxe make_iron_sword make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,3,0,3,0,0,301140,2688,298452,1225,324,0.30471140
+gpt-6.2-astra,xhigh,2,canonical,150,cap,12,54.5455,collect_coal collect_drink collect_iron collect_stone collect_wood defeat_skeleton make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,4,0,3,0,0,253284,0,253284,1602,672,0.26129400
+gpt-6.2-astra,xhigh,1,level1,150,cap,14,63.6364,collect_coal collect_iron collect_stone collect_wood defeat_skeleton eat_cow make_iron_pickaxe make_iron_sword make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table,20,0,2,0,0,297629,0,297629,2220,1275,0.30872900
+gpt-6.2-astra,xhigh,2,level1,150,cap,8,36.3636,collect_coal collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe make_wood_sword place_furnace place_table,74,0,1,0,0,260975,0,260975,3532,2543,0.27863500
+gpt-6.2-astra,xhigh,1,level2,150,cap,1,4.5455,collect_wood,11,0,90,90,0,257372,0,257372,4142,3056,0.27808200
+gpt-6.2-astra,xhigh,2,level2,150,cap,1,4.5455,collect_wood,33,0,65,65,0,217099,0,217099,3488,2438,0.23453900
+gpt-6.2-sol,low,1,canonical,150,cap,14,63.6364,collect_coal collect_drink collect_iron collect_stone collect_wood eat_cow make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table wake_up,3,0,3,0,0,298707,0,298707,1198,314,0.30469700
+gpt-6.2-sol,low,2,canonical,150,cap,10,45.4545,collect_coal collect_drink collect_iron collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe place_furnace place_table wake_up,4,0,5,0,0,296610,0,296610,1450,556,0.30386000
+gpt-6.2-sol,low,1,level1,150,cap,13,59.0909,collect_coal collect_iron collect_stone collect_wood defeat_skeleton make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table wake_up,14,0,2,0,0,296149,0,296149,1206,318,0.30217900
+gpt-6.2-sol,low,2,level1,150,cap,3,13.6364,collect_wood place_table wake_up,43,0,3,0,0,264203,0,264203,1703,807,0.27271800
+gpt-6.2-sol,low,1,level2,150,cap,2,9.0909,collect_wood eat_cow,7,0,45,43,0,245250,0,245250,5134,4076,0.27092000
+gpt-6.2-sol,low,2,level2,150,cap,1,4.5455,collect_wood,24,0,37,35,0,224647,0,224647,4901,3862,0.24915200
+gpt-6.2-sol,xhigh,1,canonical,150,cap,17,77.2727,collect_coal collect_drink collect_iron collect_stone collect_wood defeat_skeleton eat_cow make_iron_pickaxe make_iron_sword make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_stone place_table wake_up,3,0,2,0,0,294220,0,294220,16382,15281,0.37613000
+gpt-6.2-sol,xhigh,2,canonical,150,cap,12,54.5455,collect_coal collect_drink collect_stone collect_wood defeat_zombie make_stone_pickaxe make_stone_sword make_wood_pickaxe make_wood_sword place_furnace place_table wake_up,3,0,2,0,0,266342,0,266342,11543,10458,0.32405700
+gpt-6.2-sol,xhigh,1,level1,150,cap,12,54.5455,collect_coal collect_iron collect_stone collect_wood eat_cow make_iron_pickaxe make_stone_pickaxe make_stone_sword make_wood_pickaxe place_furnace place_stone place_table,15,0,3,0,0,293138,0,293138,28096,26987,0.43361800
+gpt-6.2-sol,xhigh,2,level1,150,cap,9,40.9091,collect_coal collect_iron collect_stone collect_wood make_stone_pickaxe make_wood_pickaxe place_furnace place_stone place_table,37,0,1,0,0,266313,0,266313,36322,35207,0.44792300
+gpt-6.2-sol,xhigh,1,level2,150,cap,2,9.0909,collect_wood eat_cow,7,0,51,51,0,273816,0,273816,50928,49735,0.52845600
+gpt-6.2-sol,xhigh,2,level2,150,cap,2,9.0909,collect_wood defeat_zombie,34,0,24,24,0,216810,0,216810,50010,48841,0.46686000

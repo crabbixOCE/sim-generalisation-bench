@@ -1,0 +1,3 @@
+task,world,model,response_model,effort,peak_xp_min,total_xp,level,calls,attempts_without_usage,uncached_input,cached_input,output,reasoning,usd_terra_rate,agent_seconds,episode_seconds
+woodcutting-xp-15m,canonical,gpt-6.1-terra,gpt-6.1-terra,high,911,728750,94,51,13,72617,2386048,4828,788,0.21605940,898.702,1165.646
+woodcutting-xp-15m,perturbed,gpt-6.1-terra,gpt-6.1-terra,high,71,77469,62,59,13,76099,3311232,5894,1052,0.27113060,898.687,1165.873

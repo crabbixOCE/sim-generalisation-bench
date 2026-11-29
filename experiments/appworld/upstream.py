@@ -4,7 +4,7 @@ import json
 import os
 import re
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import httpx
@@ -12,15 +12,36 @@ import httpx
 from .common import PIN, root
 
 MODEL = "gpt-6.1-terra"
-STEPS = 10
+MODELS = ("gpt-5.6-luna", "gpt-5.6-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra")
+EFFORTS = ("low", "xhigh")
+STEPS = 20
 ENDPOINT = "https://chatgpt.com/backend-api/codex/responses"
-INSTRUCTIONS = """You operate AppWorld via a persistent Python REPL. Reply with a single Python code block per turn. Use only the provided apis.<app>.<api>(keyword=value) calls to interact with apps. Print observations you need. Discover apps and endpoints with apis.api_docs.show_app_descriptions(), apis.api_docs.show_api_descriptions(app_name=...), and apis.api_docs.show_api_doc(app_name=..., api_name=...). Your supervisor's profile and account passwords are available via supervisor APIs. When finished, call apis.supervisor.complete_task(status="success", answer=...) (omit answer for action tasks). You have ten Python turns."""
+INSTRUCTIONS_TEMPLATE = (
+    "You operate AppWorld via a persistent Python REPL. Reply with a single Python code block per turn. "
+    "Use only the provided apis.<app>.<api>(keyword=value) calls to interact with apps. "
+    "Print observations you need. Discover apps and endpoints with "
+    "apis.api_docs.show_app_descriptions(), apis.api_docs.show_api_descriptions(app_name=...), "
+    "and apis.api_docs.show_api_doc(app_name=..., api_name=...). "
+    "Your supervisor's profile and account passwords are available via supervisor APIs. "
+    "When finished, call apis.supervisor.complete_task(status=\"success\", answer=...) "
+    "(omit answer for action tasks). You have {steps} Python turns."
+)
+INSTRUCTIONS = INSTRUCTIONS_TEMPLATE.format(steps=STEPS)
 
 
-def request_turn(client, messages):
-    body = dict(model=MODEL, instructions=INSTRUCTIONS, input=messages, tools=[], stream=True,
-                store=False, reasoning={"effort": "medium"}, max_output_tokens=2048)
-    for attempt in range(3):
+def request_turn(client, model, effort, instructions, messages, max_output_tokens=None):
+    body = dict(
+        model=model,
+        instructions=instructions,
+        input=messages,
+        tools=[],
+        stream=True,
+        store=False,
+        reasoning={"effort": effort},
+    )
+    if max_output_tokens is not None:
+        body["max_output_tokens"] = max_output_tokens
+    for attempt in range(7):
         try:
             with client.stream("POST", ENDPOINT, json=body) as response:
                 if response.is_error:
@@ -31,22 +52,41 @@ def request_turn(client, messages):
                         continue
                     event = json.loads(line[6:])
                     if event["type"] in ("error", "response.failed"):
-                        raise RuntimeError(str(event.get("error") or event["response"]["error"])[:400])
+                        envelope = event.get("response") or event
+                        error = envelope.get("error") or envelope
+                        code = error.get("code") or error.get("type") if isinstance(error, dict) else ""
+                        detail = str(error)[:400]
+                        if code in ("usage_limit_reached", "insufficient_quota", "invalid_request_error"):
+                            raise RuntimeError(detail)
+                        raise httpx.ReadError(detail)
                     if event["type"] in ("response.completed", "response.incomplete"):
                         result = event["response"]
-                        if result["model"] != MODEL:
+                        if result["model"] != model:
                             raise RuntimeError("Unexpected model " + result["model"])
-                        answer = "".join(part["text"] for item in result["output"] if item["type"] == "message"
-                                         for part in item["content"] if part["type"] == "output_text")
-                        return dict(answer=answer, usage=result["usage"], status=result["status"],
-                                    retries=attempt)
+                        answer = "".join(
+                            part["text"]
+                            for item in result["output"]
+                            if item["type"] == "message"
+                            for part in item["content"]
+                            if part["type"] == "output_text"
+                        )
+                        return dict(
+                            answer=answer,
+                            usage=result["usage"],
+                            status=result["status"],
+                            retries=attempt,
+                        )
                 raise httpx.ReadError("Stream ended early")
         except (httpx.TransportError, httpx.HTTPStatusError) as error:
-            if isinstance(error, httpx.HTTPStatusError) and error.response.status_code not in (429, 500, 502, 503, 504):
-                raise RuntimeError(f"HTTP {error.response.status_code}: {error.response.text[:400]}") from None
-            if attempt == 2:
+            retry_after = ""
+            if isinstance(error, httpx.HTTPStatusError):
+                if error.response.status_code not in (429, 500, 502, 503, 504):
+                    raise RuntimeError(f"HTTP {error.response.status_code}: {error.response.text[:400]}") from None
+                retry_after = error.response.headers.get("retry-after", "")
+            if attempt == 6:
                 raise RuntimeError(str(error)) from None
-            time.sleep(2 ** attempt)
+            delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else min(60, 2 ** attempt)
+            time.sleep(delay)
 
 
 def save(path, record):
@@ -59,59 +99,99 @@ def episode(job):
     from appworld import AppWorld
     from .perturbations import contract
 
-    task, variant, folder = job
-    path = folder / f"{task}-{variant}.json"
+    model, effort, task, variant, folder, steps, timeout = job
+    path = folder / f"{model}__{effort}__{task}__{variant}.json"
     if path.exists():
-        return
+        return f"SKIP {model} {effort} {task} {variant}"
     partial = path.with_suffix(".partial")
     if partial.exists():
-        raise RuntimeError(f"Preserve previous usage by starting a fresh run directory: {partial}")
-    auth_path = Path(os.environ.get("CODEX_AUTH_JSON_PATH",
-                     Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "auth.json"))
+        partial.rename(path.with_suffix(f".partial.{int(time.time())}"))
+    auth_path = Path(
+        os.environ.get(
+            "CODEX_AUTH_JSON_PATH",
+            Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "auth.json",
+        )
+    )
     auth = json.loads(auth_path.read_text())["tokens"]
-    headers = {"Authorization": "Bearer " + auth["access_token"], "ChatGPT-Account-ID": auth["account_id"],
-               "Originator": "codex_cli_rs", "Accept": "text/event-stream"}
-    with httpx.Client(headers=headers, timeout=90) as client, contract(variant), AppWorld(
-        task, experiment_name=f"{folder.name}-{variant}", random_seed=100,
-    ) as world:
-        record = dict(task=task, variant=variant, model=MODEL, upstream=PIN, instructions=INSTRUCTIONS,
-                      prompt=world.task.instruction, calls=[])
-        messages = [dict(role="user", content=record["prompt"])]
-        for _ in range(STEPS):
-            call = request_turn(client, messages)
-            record["calls"].append(call)
+    headers = {
+        "Authorization": "Bearer " + auth["access_token"],
+        "ChatGPT-Account-ID": auth["account_id"],
+        "Originator": "codex_cli_rs",
+        "Accept": "text/event-stream",
+    }
+    instructions = INSTRUCTIONS_TEMPLATE.format(steps=steps)
+    exp_name = f"{folder.name}-{model}-{effort}-{variant}"
+    try:
+        with httpx.Client(headers=headers, timeout=timeout) as client, contract(variant), AppWorld(
+            task, experiment_name=exp_name, random_seed=100,
+        ) as world:
+            record = dict(
+                task=task,
+                variant=variant,
+                model=model,
+                effort=effort,
+                steps=steps,
+                upstream=PIN,
+                instructions=instructions,
+                prompt=world.task.instruction,
+                calls=[],
+            )
+            messages = [dict(role="user", content=record["prompt"])]
+            for _ in range(steps):
+                call = request_turn(client, model, effort, instructions, messages)
+                record["calls"].append(call)
+                save(partial, record)
+                answer = call["answer"]
+                code = re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n?```", answer.strip(), re.DOTALL)
+                observation = world.execute(code[1] if code else answer)
+                call["observation"] = observation[:8000]
+                messages.extend([
+                    dict(role="assistant", content=answer),
+                    dict(role="user", content=call["observation"] or "(no output)"),
+                ])
+                if world.task_completed():
+                    break
+            tracker = world.evaluate()
+            record.update(tgc=int(tracker.success), grading=tracker.to_dict())
             save(partial, record)
-            answer = call["answer"]
-            code = re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n?```", answer.strip(), re.DOTALL)
-            observation = world.execute(code[1] if code else answer)
-            call["observation"] = observation[:8000]
-            messages.extend([dict(role="assistant", content=answer),
-                             dict(role="user", content=call["observation"] or "(no output)")])
-            if world.task_completed():
-                break
-        tracker = world.evaluate()
-        record.update(tgc=int(tracker.success), grading=tracker.to_dict())
-        save(partial, record)
-        partial.replace(path)
-        print(task, variant, tracker.success, len(record["calls"]), flush=True)
+            partial.replace(path)
+            return f"DONE {model} {effort} {task} {variant} tgc={int(tracker.success)} turns={len(record['calls'])}"
+    except Exception as error:
+        return f"FAILED {model} {effort} {task} {variant}: {type(error).__name__}: {error}"
 
 
 def main():
     base = root()
     from .perturbations import SCENARIOS, TASKS
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", default="terra-poc")
-    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--run", default="sweep-v1")
+    parser.add_argument("--models", nargs="+", default=list(MODELS))
+    parser.add_argument("--efforts", nargs="+", default=list(EFFORTS))
+    parser.add_argument("--steps", type=int, default=STEPS)
+    parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--timeout", type=int, default=240)
     args = parser.parse_args()
     if not re.fullmatch(r"[\w-]+", args.run):
         parser.error("Use a run name made of letters, digits, underscores or dashes")
     folder = base / "runs" / args.run
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    jobs = [(task, variant, folder) for task in TASKS
-            for variant in ("canonical", SCENARIOS[task.split("_")[0]])]
-    with ProcessPoolExecutor(args.workers) as pool:
-        list(pool.map(episode, jobs))
+    jobs = [
+        (model, effort, task, variant, folder, args.steps, args.timeout)
+        for effort in args.efforts
+        for model in args.models
+        for task in TASKS
+        for variant in ("canonical", SCENARIOS[task.split("_")[0]])
+    ]
+    failures = 0
+    with ProcessPoolExecutor(min(args.workers, len(jobs))) as pool:
+        futures = [pool.submit(episode, job) for job in jobs]
+        for fut in as_completed(futures):
+            msg = fut.result()
+            failures += msg.startswith("FAILED")
+            print(msg, flush=True)
+    return int(failures > 0)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

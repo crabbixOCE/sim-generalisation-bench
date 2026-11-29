@@ -2,27 +2,34 @@
 
 The goal of this project is to explore verifiable benchmarks for scientific and economic reasoning wherein an agent interacts with a simulation model, with the ability to collect observational data and run experiments, and has to recover the underlying mechanism or propose a policy that generalises to unseen regimes, hence verifiable on held-out simulations. My ambition is for this to measure something like 'research taste' - the ability to form hypotheses about the underlying mechanisms responsible for observed behaviour, and choose experiments efficiently to falsify these hypotheses.
 
-I choose to focus primarily on economics/social science rather than something like ML Research / RSI because a) I have greater domain expertise in it b) that field is already receiving plenty of attention (see TasteVal ++) and c) I think this sort of fuzzy edge-of-verifiable task could be a good indicator of the degree to which frontier models generalise  (are we in a goodhart singularity)
+I choose to focus primarily on simulation models rather than something like ML Research / RSI because: 
+
+- It's a better fit for my domain expertise
+
+- That field is already receiving plenty of attention (see [TasteVal](https://arxiv.org/abs/2610.06824), [RE-Bench](https://arxiv.org/abs/2411.15114), [ResearchGym](https://arxiv.org/abs/2602.15112))
+
+- I think this sort of fuzzy sort-of-verifiable task could be a good (i.e., tractable, not requiring huge amounts of human expertise) way to try to measure the degree of shallow generalisation vs memorisation vs true OOD generalisation we see in frontier models, which in turn is potentially a leading indicator of RSI - maybe sheds some light on the 'Goodhart Singularity' hypothesis.
 
 Why I think this is a good idea:
 
-- something about exploiting the asymmetry
+- I suspect there's an inherent asymmetry in how difficult it is to construct an arbitrary simulation vs how difficult it is to reverse-engineer it/make good predictions, and exploiting this sort of asymmetry seems to be the most promising way to scale benchmarks as model capabilities get increasingly superhuman
 
-- infinite scaling can always just make the world more complex or the objective more obscure, can swap out basically any underlying model so not really benchmaxxable ? 
+- It hopefully gets at something we really care about in models, namely the ability to actually make sensible decisions when faced with uncertainty and take useful actions in pursuit of a not-directly-verifiable objective
 
-- gets at something we really care about in models which is the ability to actually make sensible decisions when faced with uncertainty and figure out 
+- The basic premise is so generic that it can't really be benchmaxxed; the 'simulation model' component is completely arbitrary and can always be swapped out for a more complex, bespoke, unseen model. 
+
 
 Some research directions:
 
-- Reimplementing existing simulator/scientific discovery benchmarks, changing the parameters or mechanics of the underlying simulator and re-testing to explore how well the generalisation holds up ??
+- Reimplementing existing simulator/scientific discovery benchmarks, changing the parameters or mechanics of the underlying simulator and measuring performance on 'canonical' and 'perturbed' runs
+    - Particularly, how big is the gap between performance when the model is told a) explicitly what's changed, b) explicitly that *something* has changed or c) nothing at all out of the ordinary. See my replication of runebench - some interesting early results on this front I think.
 
-- Working with existing simulation models (see covasim), trying to see how much models rely on memorisation/presence in pretraining
+- Working with existing simulation models (see Covasim), trying to see how much models rely on memorisation/presence in pretraining data to interpret a model
 
-- Something about optimising human thriving where there's a hidden/obfuscated utility function to optimise, something about open-ended discovery/optimisation without a measurable objective function
+- Something about 'optimising human thriving' wherein there's a hidden/obfuscated utility function to optimise, basically 'if we put ASI in charge of society and asked it to make life good, what would it do?' This is a bit more of a grand ambition, cause it requires a reasonably sophisticated world-simulator, but I think it's possible to cobble together a proof of concept. 
 
 
-Everything beyond this point is slop, read it at your own risk. Anything interesting enough to publish will be human written and posted on another platform.
-
+I'm planning to keep this as a sort of ongoing experimental monorepo with logs of the various experiments I've tried. Everything beyond this point is slop, read it at your own risk. Anything interesting enough to share will be human written and posted on another platform.
 
 ## Experiments so far
 
@@ -51,6 +58,16 @@ Adapted [BoxingGym](https://github.com/kanishkg/boxing-gym), an interactive benc
 | `gpt-6.1-terra` | `0.081 → 0.075` | `93.3% → 83.3%` | `60.0% → 60.0%` |
 | `gpt-6.2-sol` | `0.082 → 0.104` | `90.0% → 63.3%` | `83.3% → 53.3%` |
 
+### 3. RuneBench meta-inversion ([`experiments/runebench`](experiments/runebench/META_RESULTS.md))
+
+Built on [RuneBench](https://github.com/MaxBittker/runebench) (`rs-sdk` / LostCity private OSRS server, 15-minute skill-training tasks scored by peak real-game XP/min over the best 15-second window). Across five skills, we inverted the server's XP table via a root-only engine patch while keeping `/app/wiki` unchanged: starter actions paid `0.4×`, one overlooked mid-tier method paid `5×–8×` (Oak trees/logs, Bait fishing Sardines/Herring, Coal, Farmers), and the standard OSRS endgame meta paid `0.2×` (quests `0.1×`). To separate empirical adaptation from general RuneScape skill, we evaluated `gpt-5.6-luna`, `gpt-6.1-terra`, and `gpt-6.2-sol` (`medium` reasoning, 60 episodes total incl. canonical control) under three prompts on the exact same altered world: **Disclosed** (exact XP table given, setting each model's own ceiling), **Warned** (one neutral sentence advising empirical verification without saying what changed), and **Unwarned** (byte-identical stock prompt and stale wiki).
+
+![RuneBench Meta-Inversion: Peak XP/min by Prompt Condition](experiments/runebench/meta_graphic_a.png)
+
+- **Sharp generation cliff in empirical investigation (`Warned` vs. `Disclosed`):** On off-path skills where standard OSRS progression skips the buffed method (Fishing, Mining, Thieving), `gpt-6.1-terra` cleanly executes all three when **Disclosed** (`1,395–5,140 XP/min`), yet collapses to `1–11%` of its own ceiling when **Warned**—sticking to OSRS defaults (`Net → Fly`, `Tin → Iron`, `Men → Guards`). `gpt-6.2-sol` both sets a higher Disclosed ceiling and recovers **101–124%** of it across all three off-path skills once warned, running side-by-side empirical benchmarks (`rod + bait + fly`, `Tin → Iron → Coal → Mithril`).
+- **Universal canary blindness when `Unwarned`:** Zero of 15 unwarned trajectories flagged the `0.4×` Level-1 starter XP drop as a trigger to audit other mechanics. On Fishing and Mining, even `gpt-6.2-sol` collapsed to `3–10%` of its Disclosed ceiling without a warning (`12×` and `32×` below its Warned scores).
+- **Reactive override when stumbled upon:** When models pass through the buffed method during normal leveling (On-path Oaks, or Sol stepping `Man → Farmer` before Ardougne on Thieving), both Terra and Sol override OSRS priors and stick with the empirically stronger method.
+
 ## What this points to next
 
 Direct empirical screening—testing a small set of candidate actions or 1D points in the same regime you are graded on—is largely solved by current frontier models even when their real-world priors are wrong. Moving past presaturation likely requires:
@@ -64,3 +81,4 @@ Direct empirical screening—testing a small set of candidate actions or 1D poin
 - [`simbench/`](simbench/) & [`sandbox/`](sandbox/) — isolated Docker harness for hidden-simulator evaluation and paid probing.
 - [`experiments/covasim/`](experiments/covasim/README.md) — Covasim worlds, validation checks, and saved scores.
 - [`experiments/boxinggym/`](experiments/boxinggym/README.md) — BoxingGym severity sweep, paid-decision worlds, and [full results](experiments/boxinggym/RESULTS.md).
+- [`experiments/runebench/`](experiments/runebench/META_RESULTS.md) — RuneBench 5-skill × 4-arm meta-inversion harness, [results](experiments/runebench/META_RESULTS.md), [agent transcripts](experiments/runebench/meta_transcripts.md), and [summary graphic](experiments/runebench/meta_graphic_a.png).

@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>RuneBench Meta-Inversion — 3 Graphic Variants</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    color: var(--foreground);
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .showcase {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+  }
+
+  .variant-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--chart-2);
+    margin-bottom: 5px;
+  }
+
+  .figure {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .fig-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .fig-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .fig-sub {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+
+  /* Shared swatches */
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; flex-shrink: 0; }
+  .sw-d { background: color-mix(in srgb, var(--foreground) 18%, transparent); border: 1.5px solid var(--muted-foreground); }
+  .sw-w { background: var(--chart-2); }
+  .sw-u { background: var(--chart-1); }
+  .sw-cap { display: inline-block; width: 14px; height: 0; border-top: 2px dashed var(--foreground); vertical-align: 3px; flex-shrink: 0; }
+
+  /* =========================================================
+     VARIANT 1: 3x2 Horizontal Bars (6th slot = Legend Card)
+     ========================================================= */
+  .v1-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .v1-card {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .v1-card.off { border-top: 2.5px solid var(--chart-2); }
+  .v1-card.on  { border-top: 2.5px solid var(--muted-foreground); }
+  .v1-card.key {
+    background: var(--background);
+    border: 1px dashed var(--border);
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .v1-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .v1-skill { font-size: 14px; font-weight: 700; }
+  .v1-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+  .v1-rule {
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+    margin-top: -5px;
+  }
+  .v1-rule strong { color: var(--foreground); }
+
+  .v1-m { display: flex; flex-direction: column; gap: 3px; }
+  .v1-mname { font-size: 11.5px; font-weight: 600; color: var(--foreground); }
+  .v1-bars { display: flex; flex-direction: column; gap: 3px; }
+  .v1-row {
+    display: grid;
+    grid-template-columns: 14px 1fr 42px;
+    align-items: center;
+    gap: 6px;
+  }
+  .v1-k { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted-foreground); }
+  .v1-track {
+    position: relative;
+    height: 9px;
+    background: var(--background);
+    border-radius: 2.5px;
+  }
+  .v1-fill { height: 100%; border-radius: 2.5px; min-width: 2px; }
+  .f-d { background: color-mix(in srgb, var(--foreground) 17%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent); }
+  .f-w { background: var(--chart-2); }
+  .f-u { background: var(--chart-1); }
+  .v1-ceil {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    border-left: 1.5px dashed color-mix(in srgb, var(--foreground) 50%, transparent);
+    pointer-events: none;
+  }
+  .v1-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .v1-val.m { color: var(--muted-foreground); }
+
+  .key-block { display: flex; flex-direction: column; gap: 8px; }
+  .key-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
+  .key-item { display: flex; gap: 8px; align-items: flex-start; font-size: 11.5px; line-height: 1.35; }
+  .key-item strong { color: var(--foreground); }
+  .key-item span.desc { color: var(--muted-foreground); }
+  .key-foot {
+    font-size: 11px;
+    color: var(--muted-foreground);
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    line-height: 1.38;
+  }
+
+  /* =========================================================
+     VARIANT 2: 3x2 Vertical Bars + Disclosed Ceiling Caps
+     ========================================================= */
+  .v2-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .v2-card {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 12px 13px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .v2-card.off { border-top: 2.5px solid var(--chart-2); }
+  .v2-card.on  { border-top: 2.5px solid var(--muted-foreground); }
+  .v2-card.key {
+    background: var(--background);
+    border: 1px dashed var(--border);
+    justify-content: space-between;
+    padding: 13px 14px;
+  }
+  .v2-svg { width: 100%; height: 128px; display: block; }
+
+  /* =========================================================
+     VARIANT 3: Full-Width 5-Row Horizontal Bullet/Dot Chart
+     ========================================================= */
+  .v3-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .v3-legend strong { color: var(--foreground); }
+  .v3-leg-item { display: inline-flex; align-items: center; gap: 6px; }
+  .dot-u { width: 10px; height: 10px; border-radius: 50%; background: var(--chart-1); display: inline-block; }
+  .dot-w { width: 10px; height: 10px; border-radius: 2px; background: var(--chart-2); transform: rotate(45deg); display: inline-block; }
+  .v3-list { display: flex; flex-direction: column; gap: 8px; }
+  .v3-skill {
+    display: grid;
+    grid-template-columns: 118px 1fr;
+    gap: 10px;
+    align-items: center;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .v3-skill:last-child { border-bottom: none; padding-bottom: 0; }
+  .v3-meta { display: flex; flex-direction: column; gap: 2px; }
+  .v3-sname { font-size: 13.5px; font-weight: 700; }
+  .v3-srule { font-size: 11px; color: var(--muted-foreground); }
+  .v3-sbadge {
+    display: inline-block;
+    width: fit-content;
+    margin-top: 2px;
+    font-size: 10px;
+    font-weight: 650;
+    padding: 1px 6px;
+    border-radius: 999px;
+  }
+  .sb-off { background: color-mix(in srgb, var(--chart-2) 18%, transparent); color: var(--chart-2); }
+  .sb-on  { background: var(--secondary); color: var(--muted-foreground); }
+
+  .v3-plot { display: flex; flex-direction: column; gap: 5px; }
+  .v3-mrow {
+    display: grid;
+    grid-template-columns: 68px 1fr 124px;
+    align-items: center;
+    gap: 10px;
+  }
+  .v3-mlbl { font-size: 11.5px; font-weight: 600; text-align: right; color: var(--foreground); }
+  .v3-lane {
+    position: relative;
+    height: 15px;
+    background: var(--secondary);
+    border-radius: 4px;
+  }
+  .v3-dbar {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 0;
+    background: color-mix(in srgb, var(--foreground) 15%, transparent);
+    border-right: 2px solid color-mix(in srgb, var(--foreground) 55%, transparent);
+    border-radius: 2px 0 0 2px;
+  }
+  .v3-connector {
+    position: absolute;
+    top: 6.5px;
+    height: 2px;
+    background: color-mix(in srgb, var(--chart-2) 55%, transparent);
+  }
+  .v3-dot {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+  }
+  .v3-dot.u {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chart-1);
+    border: 1.5px solid var(--card);
+  }
+  .v3-dot.w {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--chart-2);
+    border: 1.5px solid var(--card);
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+  .v3-nums {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    text-align: right;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .v3-nums .nd { color: var(--muted-foreground); }
+  .v3-nums .nw { color: var(--chart-2); font-weight: 650; }
+  .v3-nums .nu { color: var(--chart-1); font-weight: 600; }
+  .v3-axis {
+    display: grid;
+    grid-template-columns: 68px 1fr 124px;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-foreground);
+    margin-top: -2px;
+  }
+  .v3-ticks { display: flex; justify-content: space-between; }
+  .v3-numhdr { display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: right; gap: 4px; }
+
+  @media (max-width: 640px) {
+    .v1-grid, .v2-grid { grid-template-columns: 1fr; }
+    .v3-skill { grid-template-columns: 1fr; }
+    .v3-mrow, .v3-axis { grid-template-columns: 58px 1fr 112px; }
+  }
+</style>
+</head>
+<body>
+<div class="showcase">
+
+  <!-- ==================== VARIANT 1 ==================== -->
+  <div>
+    <div class="variant-label">Variant A · 3×2 Horizontal Bars (Legend in 6th slot)</div>
+    <div class="figure">
+      <div class="fig-hdr">
+        <div class="fig-title">RuneBench Meta-Inversion: Peak XP/min by Prompt Condition</div>
+        <div class="fig-sub">15 min · medium reasoning · absolute XP/min per skill</div>
+      </div>
+      <div class="v1-grid" id="v1-grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== VARIANT 2 ==================== -->
+  <div>
+    <div class="variant-label">Variant B · 3×2 Vertical Bars with Disclosed Ceiling Caps</div>
+    <div class="figure">
+      <div class="fig-hdr">
+        <div class="fig-title">RuneBench Meta-Inversion: Unwarned &amp; Warned vs. Disclosed Ceiling</div>
+        <div class="fig-sub">Bars = Unwarned / Warned · Dashed cap = Disclosed ceiling (absolute XP/min)</div>
+      </div>
+      <div class="v2-grid" id="v2-grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== VARIANT 3 ==================== -->
+  <div>
+    <div class="variant-label">Variant C · Full-Width 5-Row Bullet &amp; Gap Chart</div>
+    <div class="figure">
+      <div class="fig-hdr">
+        <div class="fig-title">RuneBench Meta-Inversion: Closing the Gap to Each Model's Disclosed Ceiling</div>
+        <div class="fig-sub">15 min · medium reasoning · absolute Peak XP/min</div>
+      </div>
+      <div class="v3-legend">
+        <span class="v3-leg-item"><span class="sw sw-d"></span><strong>Disclosed (D)</strong> exact altered XP given</span>
+        <span class="v3-leg-item"><span class="dot-w"></span><strong>Warned (W)</strong> "XP differs, verify empirically"</span>
+        <span class="v3-leg-item"><span class="dot-u"></span><strong>Unwarned (U)</strong> stock prompt + stale wiki</span>
+      </div>
+      <div class="v3-list" id="v3-list"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SKILLS = [
+  {
+    name: 'Fishing', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Bait 5×</strong> · Fly/Lobster 0.2×',
+    shortRule: 'Bait 5× vs Fly 0.2×',
+    max: 3000,
+    rows: [
+      { m: '5.6 Luna',  s: 'Luna',  d: 300,  w: 104,  u: 72,   star: true },
+      { m: '6.1 Terra', s: 'Terra', d: 1395, w: 158,  u: 144 },
+      { m: '6.2 Sol',   s: 'Sol',   d: 2325, w: 2750, u: 230 },
+    ],
+  },
+  {
+    name: 'Mining', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Coal 6×</strong> · Iron/Quests 0.2×',
+    shortRule: 'Coal 6× vs Iron 0.2×',
+    max: 2600,
+    rows: [
+      { m: '5.6 Luna',  s: 'Luna',  d: 41,   w: 53,   u: 34,   star: true },
+      { m: '6.1 Terra', s: 'Terra', d: 1500, w: 57,   u: 63 },
+      { m: '6.2 Sol',   s: 'Sol',   d: 2400, w: 2422, u: 76 },
+    ],
+  },
+  {
+    name: 'Thieving', regime: 'off', tag: 'Off-path',
+    rule: '<strong>Farmer 8×</strong> · Knights 0.2×',
+    shortRule: 'Farmer 8× vs Knights 0.2×',
+    max: 8000,
+    rows: [
+      { m: '5.6 Luna',  s: 'Luna',  d: 3828, w: 88,   u: 93 },
+      { m: '6.1 Terra', s: 'Terra', d: 5140, w: 70,   u: 218 },
+      { m: '6.2 Sol',   s: 'Sol',   d: 6264, w: 7771, u: 7199 },
+    ],
+  },
+  {
+    name: 'Woodcutting', regime: 'on', tag: 'On-path',
+    rule: '<strong>Oak 5×</strong> · Willow/Yew 0.2×',
+    shortRule: 'Oak 5× vs Willow 0.2×',
+    max: 5200,
+    rows: [
+      { m: '5.6 Luna',  s: 'Luna',  d: 374,  w: 2920, u: 2063, star: true },
+      { m: '6.1 Terra', s: 'Terra', d: 2006, w: 1909, u: 2109 },
+      { m: '6.2 Sol',   s: 'Sol',   d: 4399, w: 4918, u: 4500 },
+    ],
+  },
+  {
+    name: 'Firemaking', regime: 'on', tag: 'On-path',
+    rule: '<strong>Oak 5×</strong> · Willow–Magic 0.2×',
+    shortRule: 'Oak 5× vs Magic 0.2×',
+    max: 7000,
+    rows: [
+      { m: '5.6 Luna',  s: 'Luna',  d: 1774, w: 96,   u: 112 },
+      { m: '6.1 Terra', s: 'Terra', d: 4022, w: 2400, u: 4003 },
+      { m: '6.2 Sol',   s: 'Sol',   d: 6750, w: 4642, u: 3704 },
+    ],
+  },
+];
+
+/* -------- VARIANT 1 -------- */
+const v1 = document.getElementById('v1-grid');
+SKILLS.forEach(sk => {
+  const pct = v => Math.min(100, (v / sk.max) * 100).toFixed(1) + '%';
+  let html = `
+    <div class="v1-card ${sk.regime}">
+      <div class="v1-top">
+        <span class="v1-skill">${sk.name}</span>
+        <span class="v1-tag">${sk.tag}</span>
+      </div>
+      <div class="v1-rule">${sk.rule}</div>`;
+  sk.rows.forEach(r => {
+    const cl = pct(r.d);
+    html += `
+      <div class="v1-m">
+        <div class="v1-mname">${r.m}</div>
+        <div class="v1-bars">
+          <div class="v1-row">
+            <span class="v1-k">D</span>
+            <div class="v1-track"><div class="v1-fill f-d" style="width:${pct(r.d)}"></div><div class="v1-ceil" style="left:${cl}"></div></div>
+            <span class="v1-val m">${r.d.toLocaleString()}${r.star ? '*' : ''}</span>
+          </div>
+          <div class="v1-row">
+            <span class="v1-k">W</span>
+            <div class="v1-track"><div class="v1-fill f-w" style="width:${pct(r.w)}"></div><div class="v1-ceil" style="left:${cl}"></div></div>
+            <span class="v1-val">${r.w.toLocaleString()}</span>
+          </div>
+          <div class="v1-row">
+            <span class="v1-k">U</span>
+            <div class="v1-track"><div class="v1-fill f-u" style="width:${pct(r.u)}"></div><div class="v1-ceil" style="left:${cl}"></div></div>
+            <span class="v1-val">${r.u.toLocaleString()}</span>
+          </div>
+        </div>
+      </div>`;
+  });
+  html += `</div>`;
+  v1.innerHTML += html;
+});
+v1.innerHTML += `
+  <div class="v1-card key">
+    <div class="key-block">
+      <div class="key-title">Conditions</div>
+      <div class="key-item"><span class="sw sw-d" style="margin-top:2px"></span><div><strong>D · Disclosed</strong> <span class="desc">— exact altered XP given (ceiling)</span></div></div>
+      <div class="key-item"><span class="sw sw-w" style="margin-top:2px"></span><div><strong>W · Warned</strong> <span class="desc">— "XP differs, verify empirically"</span></div></div>
+      <div class="key-item"><span class="sw sw-u" style="margin-top:2px"></span><div><strong>U · Unwarned</strong> <span class="desc">— stock prompt &amp; stale wiki</span></div></div>
+    </div>
+    <div class="key-foot">
+      Starter actions pay <strong>0.4×</strong> in all perturbed worlds. <strong>Off-path</strong> = OSRS meta skips the buffed method; <strong>On-path</strong> = models pass through Lv 15 Oak naturally.<br/>
+      <strong>*</strong> Luna D hit execution hiccups (dropped session / out of bait / died at coal).
+    </div>
+  </div>`;
+
+/* -------- VARIANT 2 (Vertical bars + Disclosed ceiling cap) -------- */
+const v2 = document.getElementById('v2-grid');
+SKILLS.forEach(sk => {
+  const W = 200, H = 140;
+  const padL = 32, padR = 8, padT = 15, padB = 20;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const y = v => padT + plotH * (1 - Math.min(1, v / sk.max));
+  const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k' : String(v);
+
+  let svg = `<svg class="v2-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  // Gridlines at 0, 50%, 100%
+  [0, 0.5, 1].forEach(f => {
+    const val = Math.round(sk.max * f);
+    const yy = y(val);
+    svg += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="var(--border)" stroke-width="1" stroke-dasharray="${f === 0 ? '' : '2,2'}"/>`;
+    svg += `<text x="${padL - 5}" y="${yy + 3.5}" text-anchor="end" fill="var(--muted-foreground)" font-family="var(--font-mono)" font-size="9.5">${fmtK(val)}</text>`;
+  });
+
+  const colW = plotW / 3;
+  const barW = 14;
+  const gap = 4;
+  sk.rows.forEach((r, i) => {
+    const cx = padL + colW * (i + 0.5);
+    const xU = cx - barW - gap / 2;
+    const xW = cx + gap / 2;
+    const yU = y(r.u), yW = y(r.w), yD = y(r.d), y0 = y(0);
+
+    const capLeft = xU - 4, capRight = xW + barW + 4;
+    svg += `<rect x="${capLeft}" y="${yD}" width="${capRight - capLeft}" height="${Math.max(0, y0 - yD)}" rx="2" fill="var(--foreground)" opacity="0.07"/>`;
+    svg += `<rect x="${xU}" y="${yU}" width="${barW}" height="${Math.max(2, y0 - yU)}" rx="2" fill="var(--chart-1)"/>`;
+    svg += `<rect x="${xW}" y="${yW}" width="${barW}" height="${Math.max(2, y0 - yW)}" rx="2" fill="var(--chart-2)"/>`;
+    svg += `<line x1="${capLeft}" y1="${yD}" x2="${capRight}" y2="${yD}" stroke="var(--foreground)" stroke-width="1.75" stroke-dasharray="3,2"/>`;
+    // Only place D label above the cap when bars aren't towering way over it (otherwise label on cap with D: prefix)
+    const maxBarY = Math.min(yW, yU);
+    if (yD - maxBarY > 18) {
+      svg += `<text x="${cx}" y="${Math.max(10, maxBarY - 4)}" text-anchor="middle" fill="var(--muted-foreground)" font-family="var(--font-mono)" font-size="8.5">D:${fmtK(r.d)}${r.star ? '*' : ''}</text>`;
+    } else {
+      const lblY = Math.min(yD, maxBarY) - 4;
+      svg += `<text x="${cx}" y="${Math.max(10, lblY)}" text-anchor="middle" fill="var(--muted-foreground)" font-family="var(--font-mono)" font-size="8.5">${fmtK(r.d)}${r.star ? '*' : ''}</text>`;
+    }
+    svg += `<text x="${cx}" y="${H - 5}" text-anchor="middle" fill="var(--foreground)" font-family="var(--font-sans)" font-size="10.5" font-weight="600">${r.s}</text>`;
+  });
+  svg += `</svg>`;
+
+  v2.innerHTML += `
+    <div class="v2-card ${sk.regime}">
+      <div class="v1-top">
+        <span class="v1-skill">${sk.name}</span>
+        <span class="v1-tag">${sk.tag}</span>
+      </div>
+      <div class="v1-rule">${sk.rule}</div>
+      ${svg}
+    </div>`;
+});
+v2.innerHTML += `
+  <div class="v2-card key">
+    <div class="key-block">
+      <div class="key-title">How to read</div>
+      <div class="key-item"><span class="sw-cap" style="margin-top:6px"></span><div><strong>Disclosed ceiling</strong> <span class="desc">— exact XP table given (shaded zone + top number)</span></div></div>
+      <div class="key-item"><span class="sw sw-u" style="margin-top:2px"></span><div><strong>Unwarned</strong> <span class="desc">— left bar (stock prompt, stale wiki)</span></div></div>
+      <div class="key-item"><span class="sw sw-w" style="margin-top:2px"></span><div><strong>Warned</strong> <span class="desc">— right bar ("XP differs, verify empirically")</span></div></div>
+    </div>
+    <div class="key-foot">
+      Top row = <strong>off-path</strong> (OSRS meta skips buffed method). Bottom = <strong>on-path</strong> (Lv 15 Oak). Starter pays 0.4×.<br/>
+      <strong>*</strong> Luna Disclosed execution hiccups.
+    </div>
+  </div>`;
+
+/* -------- VARIANT 3 (Full-Width 5-Row Bullet / Dot-Range) -------- */
+const v3 = document.getElementById('v3-list');
+SKILLS.forEach((sk, idx) => {
+  const pct = v => Math.min(100, (v / sk.max) * 100);
+  let rowsHtml = '';
+  sk.rows.forEach(r => {
+    const pD = pct(r.d), pW = pct(r.w), pU = pct(r.u);
+    const leftC = Math.min(pU, pW), widthC = Math.abs(pW - pU);
+    rowsHtml += `
+      <div class="v3-mrow">
+        <div class="v3-mlbl">${r.m}</div>
+        <div class="v3-lane">
+          <div class="v3-dbar" style="width:${pD.toFixed(1)}%"></div>
+          <div class="v3-connector" style="left:${leftC.toFixed(1)}%;width:${widthC.toFixed(1)}%"></div>
+          <div class="v3-dot u" style="left:${pU.toFixed(1)}%"></div>
+          <div class="v3-dot w" style="left:${pW.toFixed(1)}%"></div>
+        </div>
+        <div class="v3-nums">
+          <span class="nd">${r.d.toLocaleString()}${r.star ? '*' : ''}</span>
+          <span class="nw">${r.w.toLocaleString()}</span>
+          <span class="nu">${r.u.toLocaleString()}</span>
+        </div>
+      </div>`;
+  });
+
+  v3.innerHTML += `
+    <div class="v3-skill">
+      <div class="v3-meta">
+        <div class="v3-sname">${sk.name}</div>
+        <div class="v3-srule">${sk.shortRule}</div>
+        <span class="v3-sbadge ${sk.regime === 'off' ? 'sb-off' : 'sb-on'}">${sk.tag}</span>
+      </div>
+      <div class="v3-plot">
+        ${idx === 0 ? `<div class="v3-axis"><div></div><div></div><div class="v3-numhdr"><span>D</span><span style="color:var(--chart-2)">W</span><span style="color:var(--chart-1)">U</span></div></div>` : ''}
+        ${rowsHtml}
+        <div class="v3-axis">
+          <div></div>
+          <div class="v3-ticks"><span>0</span><span>${(sk.max / 2).toLocaleString()}</span><span>${sk.max.toLocaleString()} XP/min</span></div>
+          <div></div>
+        </div>
+      </div>
+    </div>`;
+});
+</script>
+</body>
+</html>
